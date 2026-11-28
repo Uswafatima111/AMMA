@@ -6,6 +6,7 @@ import '../../core/theme/patient_palette.dart';
 import '../../core/utils/pregnancy_utils.dart';
 import '../../widgets/video_slot.dart';
 import '../../widgets/dev_switch_button.dart';
+import '../../widgets/listen_button.dart'; // NEW
 
 class _VideoEntry {
   final String title;
@@ -290,6 +291,12 @@ class _HeroHeader extends StatelessWidget {
                             height: 1.4,
                           ),
                         ),
+                        // NEW: reads out weeks, weeks to go and due date
+                        ListenButton(
+                          color: Colors.white,
+                          text:
+                              'You are $weeks weeks pregnant. $left weeks to go. Your baby is due about ${due.day} ${PregnancyUtils.monthName(due)} ${due.year}.',
+                        ),
                       ],
                     ),
                   ),
@@ -372,6 +379,11 @@ class _HeroHeader extends StatelessWidget {
                           ),
                         ],
                       ),
+                    ),
+                    // NEW: reads out the next check-up
+                    ListenButton(
+                      text:
+                          'Your next check-up is in $appointmentInDays days, with $doctorName at $clinicName.',
                     ),
                   ],
                 ),
@@ -475,6 +487,11 @@ class _NearTermBanner extends StatelessWidget {
               ),
             ),
           ),
+          // NEW: reads out the near-term message
+          const ListenButton(
+            text:
+                'Baby is almost here. Keep your hospital bag ready. Tell your ASHA.',
+          ),
         ],
       ),
     );
@@ -505,6 +522,10 @@ class _EmergencyStrip extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
+          ),
+          // NEW: reads out the emergency instruction
+          const ListenButton(
+            text: 'Emergency? Press the red button to call 108.',
           ),
           InkWell(
             onTap: () => _dial(context, '108'),
@@ -560,6 +581,8 @@ class _SectionTitle extends StatelessWidget {
               ),
             ),
           ),
+          // NEW: reads out each section heading
+          ListenButton(text: text),
         ],
       ),
     );

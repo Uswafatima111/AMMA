@@ -1,3 +1,4 @@
+import '../../widgets/listen_button.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
@@ -99,10 +100,16 @@ class _LoginScreenState extends State<LoginScreen> {
                         color: AppColors.primary,
                       ),
                 ),
+                ListenButton(text: 'Hello, this is AMMA'), 
                 const SizedBox(height: 4),
                 Text('Maternal Care',
                     style: Theme.of(context).textTheme.bodyMedium),
+                // NEW: listen button for the tagline
+                const ListenButton(text: 'Maternal care'),
                 const SizedBox(height: 48),
+                // NEW: listen button that reads the login instructions
+                const ListenButton(
+                    text: 'Enter your email and password, then press login'),
                 TextField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
