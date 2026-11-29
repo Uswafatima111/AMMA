@@ -1,3 +1,4 @@
+import '../../widgets/my_medicines_section.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -88,6 +89,8 @@ class PatientDashboardScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const _SectionTitle('Free food, check-ups and delivery'),
+                const _SectionTitle('My medicines'),
+                const MyMedicinesSection(patientName: 'Lakshmi', demo: true),
                 const VideoSlot(title: 'What the government gives you'),
                 Align(
                   alignment: Alignment.centerRight,

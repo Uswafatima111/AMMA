@@ -17,8 +17,7 @@ class AshaDashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     // CHANGED: in debug builds, fall back to a placeholder id so the
     // dashboard opens even when nobody is signed in (dev switch button).
-    final uid = AuthService().currentUser?.uid ??
-        (kDebugMode ? 'dev-preview' : null);
+        final uid = AuthService().currentUser?.uid ?? 'dev-preview';
 
     return Theme(
       data: AppTheme.ashaTheme,

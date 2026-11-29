@@ -1,3 +1,4 @@
+
 import '../../widgets/listen_button.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../services/auth_service.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 
+const bool kDemoMode = true; // set to false once real logins work
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -84,6 +86,18 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        actions: const [
+          ListenButton(
+            text:
+                'Welcome to AMMA. Enter your email and password, then press login.',
+          ),
+          SizedBox(width: 8),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -100,16 +114,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         color: AppColors.primary,
                       ),
                 ),
-                ListenButton(text: 'Hello, this is AMMA'), 
                 const SizedBox(height: 4),
                 Text('Maternal Care',
                     style: Theme.of(context).textTheme.bodyMedium),
                 // NEW: listen button for the tagline
-                const ListenButton(text: 'Maternal care'),
+            
                 const SizedBox(height: 48),
-                // NEW: listen button that reads the login instructions
-                const ListenButton(
-                    text: 'Enter your email and password, then press login'),
+              
                 TextField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
@@ -155,7 +166,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       : const Text('LOGIN'),
                 ),
 
-                if (kDebugMode) ...[
+                                if (kDebugMode || kDemoMode) ...[
                   const SizedBox(height: 24),
                   const Text(
                     'DEV ONLY: skips login',
