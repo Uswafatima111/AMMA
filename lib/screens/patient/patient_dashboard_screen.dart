@@ -1,9 +1,9 @@
 import '../../widgets/my_medicines_section.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_theme.dart' show RiskColors;
 import '../../core/theme/patient_palette.dart';
+import '../../core/utils/contact_launcher.dart';
 import '../../core/utils/pregnancy_utils.dart';
 import '../../models/education_video.dart';
 import '../../widgets/video_slot.dart';
@@ -14,14 +14,17 @@ import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../emergency/emergency_screen.dart';
 import 'patient_dashboard.dart';
+import 'patient_local_reminder_controls.dart';
 
 /// What the dashboard shows. Null fields are hidden or reported as missing.
 class _PatientData {
   final int? weeks;
+  final String? uid;
   final String? motherId;
   final String name;
   final String? ashaPhone;
-  const _PatientData({this.weeks, this.motherId, this.name = '', this.ashaPhone});
+  const _PatientData(
+      {this.weeks, this.uid, this.motherId, this.name = '', this.ashaPhone});
 }
 
 class PatientDashboardScreen extends StatefulWidget {
@@ -65,6 +68,7 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
     }
     return _PatientData(
       weeks: (mother?['gestationalWeeks'] as num?)?.toInt(),
+      uid: uid,
       motherId: mother?['id'] as String?,
       name: mother?['name']?.toString() ?? '',
       ashaPhone: phone,
@@ -148,7 +152,8 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
                     onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => const EmergencyScreen(),
+                        builder: (_) =>
+                            EmergencyScreen(patientName: data.name),
                       ),
                     ),
                     icon: const Icon(Icons.emergency),
@@ -179,6 +184,11 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
                   patientName: data.name,
                   demo: _preview,
                 ),
+                if (data.uid != null && data.motherId != null)
+                  PatientLocalReminderControls(
+                    patientUid: data.uid!,
+                    motherId: data.motherId!,
+                  ),
                 const _SectionTitle('Free food, check-ups and delivery'),
                 Align(
                   alignment: Alignment.centerRight,
@@ -206,23 +216,6 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
         ],
       ),
     );
-  }
-}
-
-Future<void> _dial(BuildContext context, String number) async {
-  try {
-    final ok = await launchUrl(Uri(scheme: 'tel', path: number));
-    if (!ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open the phone')),
-      );
-    }
-  } catch (_) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open the phone')),
-      );
-    }
   }
 }
 
@@ -280,7 +273,7 @@ class _HeroHeader extends StatelessWidget {
                   const Spacer(),
                   if (phone != null)
                   InkWell(
-                    onTap: () => _dial(context, phone),
+                    onTap: () => dialNumber(context, phone),
                     borderRadius: BorderRadius.circular(24),
                     child: Container(
                       height: 48,
@@ -615,7 +608,7 @@ class _EmergencyStrip extends StatelessWidget {
             text: 'Emergency? Press the red button to call 108.',
           ),
           InkWell(
-            onTap: () => _dial(context, '108'),
+            onTap: () => dialNumber(context, emergencyNumber),
             borderRadius: BorderRadius.circular(14),
             child: Container(
               height: 52,

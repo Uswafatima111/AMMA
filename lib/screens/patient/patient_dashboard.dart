@@ -10,8 +10,8 @@ import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../services/health_record_service.dart';
 import '../../services/reminder_service.dart';
+import '../../widgets/request_delivery.dart';
 import '../emergency/emergency_screen.dart';
-import 'patient_local_reminder_controls.dart';
 
 class PatientDashboard extends StatelessWidget {
   const PatientDashboard({super.key});
@@ -101,7 +101,9 @@ class PatientDashboard extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => const EmergencyScreen(),
+                          builder: (_) => EmergencyScreen(
+                            patientName: mother['name']?.toString() ?? '',
+                          ),
                         ),
                       );
                     },
@@ -278,11 +280,6 @@ class PatientDashboard extends StatelessWidget {
 
                 const SizedBox(height: 10),
 
-                PatientLocalReminderControls(
-                  patientUid: user.uid,
-                  motherId: mother['id'] as String,
-                ),
-
                 StreamBuilder<List<Map<String, dynamic>>>(
                   stream: AppointmentService().watchAppointmentsForMother(
                     mother['id'] as String,
@@ -416,7 +413,9 @@ class PatientDashboard extends StatelessWidget {
 
                 const SizedBox(height: 24),
 
-                const PatientHelpRequestCard(),
+                PatientHelpRequestCard(
+                  patientName: mother['name']?.toString() ?? '',
+                ),
 
                 const SizedBox(height: 24),
 
@@ -563,18 +562,47 @@ class _PatientAshaContactCardState extends State<PatientAshaContactCard> {
 }
 
 class PatientHelpRequestCard extends StatefulWidget {
-  const PatientHelpRequestCard({super.key});
+  final String patientName;
+
+  /// Replaced in tests.
+  final Future<void> Function(String type, String message)? sendRequest;
+  final Future<String?> Function()? loadAshaPhone;
+
+  const PatientHelpRequestCard({
+    super.key,
+    this.patientName = '',
+    this.sendRequest,
+    this.loadAshaPhone,
+  });
 
   @override
   State<PatientHelpRequestCard> createState() => _PatientHelpRequestCardState();
 }
 
 class _PatientHelpRequestCardState extends State<PatientHelpRequestCard> {
-  final AlertService _alertService = AlertService();
-  bool _submitting = false;
+  final RequestDelivery _delivery = RequestDelivery();
+  // Read early, while the number may still come from the internet.
+  late final Future<String?> _ashaPhone =
+      (widget.loadAshaPhone ?? loadAssignedAshaPhone)();
+  String _smsText = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _ashaPhone;
+  }
+
+  @override
+  void dispose() {
+    _delivery.dispose();
+    super.dispose();
+  }
+
+  Future<void> _createRequest(String type, String message) =>
+      AlertService().createPatientHelpRequest(type: type, message: message);
 
   Future<void> _submitRequest(String type) async {
-    final controller = TextEditingController();
+    var typed = '';
     final message = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -582,7 +610,7 @@ class _PatientHelpRequestCardState extends State<PatientHelpRequestCard> {
           type == 'benefit_help' ? 'Request benefit help' : 'Request an appointment',
         ),
         content: TextField(
-          controller: controller,
+          onChanged: (value) => typed = value,
           autofocus: true,
           maxLength: 1000,
           maxLines: 4,
@@ -597,36 +625,21 @@ class _PatientHelpRequestCardState extends State<PatientHelpRequestCard> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            onPressed: () => Navigator.pop(dialogContext, typed),
             child: const Text('Submit'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (message == null || message.trim().isEmpty || !mounted) return;
 
-    setState(() => _submitting = true);
-    try {
-      await _alertService.createPatientHelpRequest(type: type, message: message);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Request saved. It does not automatically notify your ASHA.',
-            ),
-          ),
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Unable to save your request. Try again.')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
+    final name = widget.patientName.trim();
+    _smsText = 'AMMA: ${name.isEmpty ? '' : 'This is $name. '}'
+        '${type == 'benefit_help' ? 'I need help with a benefit' : 'I need an appointment'}'
+        ': ${message.trim()}';
+    await _delivery.send(
+      () => (widget.sendRequest ?? _createRequest)(type, message),
+    );
   }
 
   @override
@@ -643,17 +656,39 @@ class _PatientHelpRequestCardState extends State<PatientHelpRequestCard> {
           const SizedBox(height: 8),
           const Text('Requests are stored in AMMA; no notification is sent.'),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _submitting ? null : () => _submitRequest('benefit_help'),
-            icon: const Icon(Icons.volunteer_activism),
-            label: const Text('Benefit help'),
-          ),
-          OutlinedButton.icon(
-            onPressed: _submitting
-                ? null
-                : () => _submitRequest('appointment_request'),
-            icon: const Icon(Icons.calendar_month),
-            label: const Text('Appointment request'),
+          ListenableBuilder(
+            listenable: _delivery,
+            builder: (context, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _delivery.isBusy
+                      ? null
+                      : () => _submitRequest('benefit_help'),
+                  icon: const Icon(Icons.volunteer_activism),
+                  label: const Text('Benefit help'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _delivery.isBusy
+                      ? null
+                      : () => _submitRequest('appointment_request'),
+                  icon: const Icon(Icons.calendar_month),
+                  label: const Text('Appointment request'),
+                ),
+                if (_delivery.status == DeliveryStatus.sending)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text('Sending...', textAlign: TextAlign.center),
+                  ),
+                RequestDeliveryNotice(
+                  delivery: _delivery,
+                  ashaPhone: _ashaPhone,
+                  smsText: _smsText,
+                  deliveredText: 'Request saved. It does not automatically '
+                      'notify your ASHA.',
+                ),
+              ],
+            ),
           ),
         ],
       ),

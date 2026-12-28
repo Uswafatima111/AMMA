@@ -46,8 +46,11 @@ void main() {
       ],
     );
 
-    expect(schedules, hasLength(4));
-    expect(schedules.map((item) => item.key), contains('appointment:future'));
+    expect(schedules, hasLength(5));
+    expect(
+      schedules.map((item) => item.key),
+      containsAll(['appointment:future:before', 'appointment:future:today']),
+    );
     expect(
       schedules.where((item) => item.key.startsWith('medicine:active:')),
       hasLength(3),
