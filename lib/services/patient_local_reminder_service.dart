@@ -9,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../core/utils/date_text.dart';
+
 class LocalReminderSchedule {
   const LocalReminderSchedule({
     required this.key,
@@ -268,10 +270,7 @@ class PatientLocalReminderService {
   /// or an hour ahead when the check-up is before 9 am.
   static List<LocalReminderSchedule> _checkUp(String id, DateTime date) {
     final at = date.toLocal();
-    final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
-    final time =
-        '$hour:${at.minute.toString().padLeft(2, '0')} '
-        '${at.hour < 12 ? 'am' : 'pm'}';
+    final time = clockText(at);
     final eight = DateTime(at.year, at.month, at.day, 8);
     final hourBefore = at.subtract(const Duration(hours: 1));
     return [

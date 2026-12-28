@@ -1,20 +1,39 @@
 import '../../widgets/my_medicines_section.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/app_theme.dart' show RiskColors;
 import '../../core/theme/patient_palette.dart';
 import '../../core/utils/contact_launcher.dart';
+import '../../core/utils/date_text.dart';
 import '../../core/utils/pregnancy_utils.dart';
 import '../../models/education_video.dart';
 import '../../widgets/video_slot.dart';
 import '../../widgets/dev_switch_button.dart';
 import '../../widgets/listen_button.dart'; // NEW
+import '../../services/appointment_service.dart';
 import '../../services/asha_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../emergency/emergency_screen.dart';
 import 'patient_dashboard.dart';
 import 'patient_local_reminder_controls.dart';
+
+class _CheckUp {
+  final DateTime date;
+  final String doctor;
+  final String place;
+  const _CheckUp({required this.date, this.doctor = '', this.place = ''});
+
+  String get details =>
+      [doctor, place].where((part) => part.isNotEmpty).join(' • ');
+
+  String get spoken => [
+        'Your next check-up is ${daysAwayText(date)}, at ${clockText(date)}',
+        if (doctor.isNotEmpty) 'with $doctor',
+        if (place.isNotEmpty) 'at $place',
+      ].join(', ');
+}
 
 /// What the dashboard shows. Null fields are hidden or reported as missing.
 class _PatientData {
@@ -23,8 +42,9 @@ class _PatientData {
   final String? motherId;
   final String name;
   final String? ashaPhone;
+  final _CheckUp? checkUp;
   const _PatientData(
-      {this.weeks, this.uid, this.motherId, this.name = '', this.ashaPhone});
+      {this.weeks, this.uid, this.motherId, this.name = '', this.ashaPhone, this.checkUp});
 }
 
 class PatientDashboardScreen extends StatefulWidget {
@@ -51,8 +71,16 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
     final uid = AuthService().currentUser?.uid;
     _preview = uid == null;
     _data = uid == null
-        ? Future.value(const _PatientData(
-            weeks: _sampleWeeks, name: 'Lakshmi', ashaPhone: _samplePhone))
+        ? Future.value(_PatientData(
+            weeks: _sampleWeeks,
+            name: 'Lakshmi',
+            ashaPhone: _samplePhone,
+            checkUp: _CheckUp(
+              date: DateTime.now()
+                  .add(const Duration(days: _sampleAppointmentInDays)),
+              doctor: _sampleDoctor,
+              place: _sampleClinic,
+            )))
         : _load(uid);
   }
 
@@ -66,13 +94,31 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
     } catch (_) {
       // The ASHA button is hidden when the contact cannot be read.
     }
+    final motherId = mother?['id'] as String?;
     return _PatientData(
+      checkUp: motherId == null ? null : await _nextCheckUp(motherId),
       weeks: (mother?['gestationalWeeks'] as num?)?.toInt(),
       uid: uid,
-      motherId: mother?['id'] as String?,
+      motherId: motherId,
       name: mother?['name']?.toString() ?? '',
       ashaPhone: phone,
     );
+  }
+
+  Future<_CheckUp?> _nextCheckUp(String motherId) async {
+    try {
+      final row = await AppointmentService()
+          .getUpcomingAppointment(motherId)
+          .timeout(const Duration(seconds: 5));
+      if (row == null) return null;
+      return _CheckUp(
+        date: (row['date'] as Timestamp).toDate(),
+        doctor: '${row['doctorName'] ?? ''}'.trim(),
+        place: '${row['facilityName'] ?? row['title'] ?? ''}'.trim(),
+      );
+    } catch (_) {
+      return null; // The card is hidden when check-ups cannot be read.
+    }
   }
 
   @override
@@ -127,9 +173,7 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
             _HeroHeader(
               weeks: weeks,
               ashaPhone: data.ashaPhone,
-              doctorName: _sampleDoctor,
-              clinicName: _sampleClinic,
-              appointmentInDays: _preview ? _sampleAppointmentInDays : null,
+              checkUp: data.checkUp,
             )
           else
             const SafeArea(
@@ -222,16 +266,12 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
 class _HeroHeader extends StatelessWidget {
   final int weeks;
   final String? ashaPhone;
-  final String doctorName;
-  final String clinicName;
-  final int? appointmentInDays;
+  final _CheckUp? checkUp;
 
   const _HeroHeader({
     required this.weeks,
     this.ashaPhone,
-    required this.doctorName,
-    required this.clinicName,
-    this.appointmentInDays,
+    this.checkUp,
   });
 
   @override
@@ -241,7 +281,7 @@ class _HeroHeader extends StatelessWidget {
     final trimester = PregnancyUtils.trimesterOf(weeks);
     final ordinal = const ['1st', '2nd', '3rd'][trimester - 1];
     final phone = ashaPhone;
-    final inDays = appointmentInDays;
+    final next = checkUp;
 
     return Container(
       decoration: const BoxDecoration(
@@ -387,7 +427,7 @@ class _HeroHeader extends StatelessWidget {
               const SizedBox(height: 20),
 
               // Next appointment
-              if (inDays != null)
+              if (next != null)
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -406,7 +446,7 @@ class _HeroHeader extends StatelessWidget {
                       child: Column(
                         children: [
                           Text(
-                            '${DateTime.now().add(Duration(days: inDays)).day}',
+                            '${next.date.day}',
                             style: GoogleFonts.lora(
                               color: PatientPalette.navy,
                               fontSize: 30,
@@ -416,8 +456,7 @@ class _HeroHeader extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            PregnancyUtils.monthName(DateTime.now()
-                                .add(Duration(days: inDays)))
+                            PregnancyUtils.monthName(next.date)
                                 .toUpperCase(),
                             style: GoogleFonts.inter(
                               color: PatientPalette.navy,
@@ -442,7 +481,7 @@ class _HeroHeader extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            'in $inDays days',
+                            '${daysAwayText(next.date)}, ${clockText(next.date)}',
                             style: GoogleFonts.lora(
                               color: PatientPalette.ink,
                               fontSize: 21,
@@ -451,7 +490,7 @@ class _HeroHeader extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '$doctorName • $clinicName',
+                            next.details,
                             style: GoogleFonts.inter(
                               color: PatientPalette.inkMuted,
                               fontSize: 13,
@@ -462,8 +501,7 @@ class _HeroHeader extends StatelessWidget {
                     ),
                     // NEW: reads out the next check-up
                     ListenButton(
-                      text:
-                          'Your next check-up is in $inDays days, with $doctorName at $clinicName.',
+                      text: next.spoken,
                     ),
                   ],
                 ),

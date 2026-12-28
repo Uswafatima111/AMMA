@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../../core/utils/date_text.dart';
 import '../ai/ai_risk_screen.dart';
 import '../ai/amma_chat_screen.dart';
 import '../../services/alert_service.dart';
@@ -325,9 +326,7 @@ class PatientDashboard extends StatelessWidget {
 
                         final formattedDate = date == null
                             ? 'Date not available'
-                            : '${date.day}/'
-                                  '${date.month}/'
-                                  '${date.year}';
+                            : '${dateText(date)}, ${clockText(date)}';
 
                         return Card(
                           child: ListTile(
@@ -339,8 +338,7 @@ class PatientDashboard extends StatelessWidget {
                               ),
                             ),
                             subtitle: Text(
-                              'Doctor: '
-                              '${data['doctorName']}\n'
+                              '${'${data['doctorName'] ?? ''}'.isEmpty ? '' : 'Doctor: ${data['doctorName']}\n'}'
                               'Date: $formattedDate\n'
                               'Status: ${data['status']}',
                             ),

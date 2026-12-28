@@ -176,7 +176,11 @@ class MotherProfileScreen extends StatelessWidget {
                   Navigator.pushNamed(context, '/health-check', arguments: mother);
                 },
               ),
-              _ToolRow(icon: Icons.calendar_month_outlined, label: 'Next ANC', onTap: () {}),
+              _ToolRow(
+                icon: Icons.calendar_month_outlined,
+                label: 'Next ANC',
+                onTap: () => _openDetails(context),
+              ),
               _ToolRow(
                 icon: Icons.emergency_outlined,
                 label: 'Emergency',

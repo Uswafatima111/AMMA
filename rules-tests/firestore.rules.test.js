@@ -959,6 +959,18 @@ describe('AMMA Firestore security rules', () => {
     const appointmentRows = await assertSucceeds(patientDb
       .collection('appointments').where('motherId', '==', motherId).get());
     assert.equal(appointmentRows.size, 1);
+    // The ASHA's check-up screen runs both of these queries.
+    const ashaRows = await assertSucceeds(assignedDb
+      .collection('appointments').where('motherId', '==', motherId).get());
+    assert.equal(ashaRows.size, 1);
+    await assertSucceeds(assignedDb
+      .collection('appointments').where('userId', '==', assignedAshaUid).get());
+    const otherAshaDb = authenticatedContext(environment, otherAshaUid).firestore();
+    await assertFails(otherAshaDb
+      .collection('appointments').where('motherId', '==', motherId).get());
+    await assertFails(setDoc(doc(otherAshaDb, 'appointments/from-other-asha'), {
+      ...appointment, id: 'from-other-asha', createdBy: otherAshaUid,
+    }));
     await seedDocuments(environment, {
       'appointments/another-mother-appointment': {
         ...appointment, id: 'another-mother-appointment', motherId: otherMotherId,

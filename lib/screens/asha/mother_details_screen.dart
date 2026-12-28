@@ -5,6 +5,7 @@ import '../../services/appointment_service.dart';
 import '../../services/alert_service.dart';
 import '../../services/health_record_service.dart';
 import '../../services/reminder_service.dart';
+import 'asha_check_ups_section.dart';
 import 'asha_medicine_reminders_section.dart';
 import 'asha_help_requests_section.dart';
 
@@ -127,74 +128,10 @@ class MotherDetailsScreen extends StatelessWidget {
 
             const SizedBox(height: 28),
 
-            const Text(
-              'Appointments',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            AshaCheckUpsSection(
+              motherId: motherId,
+              appointmentService: AppointmentService(),
             ),
-
-            const SizedBox(height: 12),
-
-            StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: AppointmentService().getAppointments(motherId),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                if (snapshot.hasError) {
-                  return const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('Unable to load appointments.'),
-                    ),
-                  );
-                }
-
-                final appointments = snapshot.data?.docs ?? [];
-
-                if (appointments.isEmpty) {
-                  return const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('No appointments found.'),
-                    ),
-                  );
-                }
-
-                return Column(
-                  children: appointments.map((appointment) {
-                    final data = appointment.data();
-
-                    final date = data['date'] as Timestamp?;
-                    final appointmentDate = date?.toDate();
-
-                    final formattedDate = appointmentDate == null
-                        ? 'Date not available'
-                        : '${appointmentDate.day}/'
-                              '${appointmentDate.month}/'
-                              '${appointmentDate.year}';
-
-                    return Card(
-                      child: ListTile(
-                        leading: const Icon(Icons.calendar_month),
-                        title: Text(
-                          '${data['title'] ?? data['facilityName'] ?? 'Appointment'}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          'Doctor: ${data['doctorName']}\n'
-                          'Date: $formattedDate\n'
-                          'Status: ${data['status']}',
-                        ),
-                        isThreeLine: true,
-                      ),
-                    );
-                  }).toList(),
-                );
-              },
-            ),
-
-            const SizedBox(height: 20),
 
             const SizedBox(height: 28),
 
