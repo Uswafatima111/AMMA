@@ -25,6 +25,7 @@ dependencies:
   flutter_tts: ^4.2.5
 
   material_ui: any
+  http: ^1.7.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../ai/amma_ai_service.dart';
+import '../../ai/amma_model_client.dart';
 
 class AmmaChatScreen extends StatefulWidget {
   const AmmaChatScreen({super.key});
@@ -12,7 +13,9 @@ class AmmaChatScreen extends StatefulWidget {
 class _AmmaChatScreenState extends State<AmmaChatScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  final AmmaAiService _aiService = AmmaAiService();
+  final AmmaAiService _aiService = AmmaAiService(
+    model: AmmaModelClient.fromEnvironment(),
+  );
 
   final List<_ChatMessage> _messages = [
     const _ChatMessage(
@@ -49,7 +52,7 @@ class _AmmaChatScreenState extends State<AmmaChatScreen> {
     // Allow the user's message to render before processing.
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
-    final response = _aiService.ask(question);
+    final response = await _aiService.answer(question);
 
     if (!mounted) return;
 
