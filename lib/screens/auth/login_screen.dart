@@ -6,7 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../services/auth_service.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 
-const bool kDemoMode = true; // set to false once real logins work
+const bool kDemoMode = false; // skip buttons now show in debug builds only
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 

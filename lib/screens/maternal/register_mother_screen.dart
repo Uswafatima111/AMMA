@@ -31,6 +31,11 @@ class _RegisterMotherScreenState extends State<RegisterMotherScreen> {
     'Swelling',
     'Bleeding',
     'Fever',
+    'Severe headache',
+    'Blurred vision',
+    'Chest pain',
+    'Breathing difficulty',
+    'Severe abdominal pain',
   ];
 
   bool _isSaving = false;

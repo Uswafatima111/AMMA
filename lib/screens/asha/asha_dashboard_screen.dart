@@ -9,6 +9,7 @@ import '../../models/mother_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../widgets/dev_switch_button.dart';
+import 'asha_emergency_screen.dart';
 
 class AshaDashboardScreen extends StatelessWidget {
   const AshaDashboardScreen({super.key});
@@ -164,7 +165,12 @@ class AshaDashboardScreen extends StatelessWidget {
                           _ToolRow(
                             icon: Icons.emergency_outlined,
                             label: 'Emergency',
-                            onTap: () => _soon(context),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const AshaEmergencyScreen(),
+                              ),
+                            ),
                             isUrgent: true,
                           ),
                           _ToolRow(

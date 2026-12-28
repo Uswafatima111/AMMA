@@ -3,6 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/constants/app_enums.dart';
 import '../../models/mother_model.dart';
+import '../../services/firestore_service.dart';
+import '../asha/mother_details_screen.dart';
 
 class MotherProfileScreen extends StatelessWidget {
   final MotherModel mother;
@@ -29,6 +31,27 @@ class MotherProfileScreen extends StatelessWidget {
     createdAt: DateTime.now(),
   );
 
+  Future<void> _openDetails(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    try {
+      final data = await FirestoreService().getMotherById(mother.id);
+      if (data == null) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('No saved record for this mother')),
+        );
+        return;
+      }
+      navigator.push(
+        MaterialPageRoute(builder: (_) => MotherDetailsScreen(mother: data)),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not load the record')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Theme(
@@ -49,6 +72,12 @@ class MotherProfileScreen extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             children: [
+              OutlinedButton.icon(
+                onPressed: () => _openDetails(context),
+                icon: const Icon(Icons.folder_open),
+                label: const Text('Help requests, reminders and appointments'),
+              ),
+              const SizedBox(height: 12),
               // Header: avatar + weeks + risk badge
               Container(
                 width: double.infinity,

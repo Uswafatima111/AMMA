@@ -25,6 +25,11 @@ class _HealthCheckScreenState extends State<HealthCheckScreen> {
     'Swelling',
     'Bleeding',
     'Fever',
+    'Severe headache',
+    'Blurred vision',
+    'Chest pain',
+    'Breathing difficulty',
+    'Severe abdominal pain',
   ];
   final Set<String> _selectedSymptoms = {};
 

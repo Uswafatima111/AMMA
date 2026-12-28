@@ -8,6 +8,20 @@ import '../../core/utils/pregnancy_utils.dart';
 import '../../widgets/video_slot.dart';
 import '../../widgets/dev_switch_button.dart';
 import '../../widgets/listen_button.dart'; // NEW
+import '../../services/asha_service.dart';
+import '../../services/auth_service.dart';
+import '../../services/firestore_service.dart';
+import '../emergency/emergency_screen.dart';
+import 'patient_dashboard.dart';
+
+/// What the dashboard shows. Null fields are hidden or reported as missing.
+class _PatientData {
+  final int? weeks;
+  final String? motherId;
+  final String name;
+  final String? ashaPhone;
+  const _PatientData({this.weeks, this.motherId, this.name = '', this.ashaPhone});
+}
 
 class _VideoEntry {
   final String title;
@@ -15,18 +29,52 @@ class _VideoEntry {
   const _VideoEntry(this.title, [this.url]);
 }
 
-class PatientDashboardScreen extends StatelessWidget {
+class PatientDashboardScreen extends StatefulWidget {
   const PatientDashboardScreen({super.key});
 
-  // MOCK DATA. TODO: BACKEND INTEGRATION REQUIRED FROM USWA
-  //  - mothers: gestationalWeeks, expectedDeliveryDate, assignedAshaId
-  //  - ASHA contact: the ASHA's phone number (not in the contract yet)
-  //  - appointments: date + doctorName + facilityName (doctor fields missing)
-  static const int gestationalWeeks = 24;
-  static const String ashaPhone = '9876500000';
-  static const String doctorName = 'Dr. Lakshmi';
-  static const String clinicName = 'Government health centre';
-  static const int appointmentInDays = 9;
+  @override
+  State<PatientDashboardScreen> createState() => _PatientDashboardScreenState();
+}
+
+class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
+  // Sample values, used ONLY for the signed-out preview in debug builds.
+  static const int _sampleWeeks = 24;
+  static const String _samplePhone = '9876500000';
+  static const String _sampleDoctor = 'Dr. Lakshmi';
+  static const String _sampleClinic = 'Government health centre';
+  static const int _sampleAppointmentInDays = 9;
+
+  late final bool _preview;
+  late final Future<_PatientData> _data;
+
+  @override
+  void initState() {
+    super.initState();
+    final uid = AuthService().currentUser?.uid;
+    _preview = uid == null;
+    _data = uid == null
+        ? Future.value(const _PatientData(
+            weeks: _sampleWeeks, name: 'Lakshmi', ashaPhone: _samplePhone))
+        : _load(uid);
+  }
+
+  Future<_PatientData> _load(String uid) async {
+    final mother = await FirestoreService().getMotherForPatient(uid);
+    String? phone;
+    try {
+      final contact = await AshaService().getAshaContact();
+      final value = contact?['phone']?.toString().trim() ?? '';
+      if (value.isNotEmpty) phone = value;
+    } catch (_) {
+      // The ASHA button is hidden when the contact cannot be read.
+    }
+    return _PatientData(
+      weeks: (mother?['gestationalWeeks'] as num?)?.toInt(),
+      motherId: mother?['id'] as String?,
+      name: mother?['name']?.toString() ?? '',
+      ashaPhone: phone,
+    );
+  }
 
   // Video titles are placeholders. Add a url when a video is ready.
   static const List<_VideoEntry> _duringPregnancy = [
@@ -42,6 +90,22 @@ class PatientDashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return FutureBuilder<_PatientData>(
+      future: _data,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        // On a load error the emergency strip and chat must still be usable.
+        return _content(context, snapshot.data ?? const _PatientData());
+      },
+    );
+  }
+
+  Widget _content(BuildContext context, _PatientData data) {
+    final weeks = data.weeks;
     return Scaffold(
       backgroundColor: PatientPalette.cream,
       // CHANGED: DEV switch button (debug only) above the "Ask AMMA" button
@@ -72,16 +136,54 @@ class PatientDashboardScreen extends StatelessWidget {
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
-          const _HeroHeader(
-            weeks: gestationalWeeks,
-            ashaPhone: ashaPhone,
-            doctorName: doctorName,
-            clinicName: clinicName,
-            appointmentInDays: appointmentInDays,
-          ),
-          if (PregnancyUtils.isNearTerm(gestationalWeeks))
+          if (weeks != null)
+            _HeroHeader(
+              weeks: weeks,
+              ashaPhone: data.ashaPhone,
+              doctorName: _sampleDoctor,
+              clinicName: _sampleClinic,
+              appointmentInDays: _preview ? _sampleAppointmentInDays : null,
+            )
+          else
+            const SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(20, 20, 20, 0),
+                child: Text('Your pregnancy record could not be shown.'),
+              ),
+            ),
+          if (weeks != null && PregnancyUtils.isNearTerm(weeks))
             const _NearTermBanner(),
           const _EmergencyStrip(),
+          if (!_preview)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const EmergencyScreen(),
+                      ),
+                    ),
+                    icon: const Icon(Icons.emergency),
+                    label: const Text('Record emergency request in AMMA'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const PatientDashboard(),
+                      ),
+                    ),
+                    icon: const Icon(Icons.folder_open),
+                    label: const Text('My records, reminders and requests'),
+                  ),
+                ],
+              ),
+            ),
           Padding(
             // Bottom padding so the floating buttons don't cover the last card
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
@@ -90,7 +192,11 @@ class PatientDashboardScreen extends StatelessWidget {
               children: [
                 const _SectionTitle('Free food, check-ups and delivery'),
                 const _SectionTitle('My medicines'),
-                const MyMedicinesSection(patientName: 'Lakshmi', demo: true),
+                MyMedicinesSection(
+                  motherId: data.motherId ?? '',
+                  patientName: data.name,
+                  demo: _preview,
+                ),
                 const VideoSlot(title: 'What the government gives you'),
                 Align(
                   alignment: Alignment.centerRight,
@@ -148,17 +254,17 @@ Future<void> _dial(BuildContext context, String number) async {
 
 class _HeroHeader extends StatelessWidget {
   final int weeks;
-  final String ashaPhone;
+  final String? ashaPhone;
   final String doctorName;
   final String clinicName;
-  final int appointmentInDays;
+  final int? appointmentInDays;
 
   const _HeroHeader({
     required this.weeks,
-    required this.ashaPhone,
+    this.ashaPhone,
     required this.doctorName,
     required this.clinicName,
-    required this.appointmentInDays,
+    this.appointmentInDays,
   });
 
   @override
@@ -167,6 +273,8 @@ class _HeroHeader extends StatelessWidget {
     final left = PregnancyUtils.weeksLeft(weeks);
     final trimester = PregnancyUtils.trimesterOf(weeks);
     final ordinal = const ['1st', '2nd', '3rd'][trimester - 1];
+    final phone = ashaPhone;
+    final inDays = appointmentInDays;
 
     return Container(
       decoration: const BoxDecoration(
@@ -196,8 +304,9 @@ class _HeroHeader extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
+                  if (phone != null)
                   InkWell(
-                    onTap: () => _dial(context, ashaPhone),
+                    onTap: () => _dial(context, phone),
                     borderRadius: BorderRadius.circular(24),
                     child: Container(
                       height: 48,
@@ -311,6 +420,7 @@ class _HeroHeader extends StatelessWidget {
               const SizedBox(height: 20),
 
               // Next appointment
+              if (inDays != null)
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -329,7 +439,7 @@ class _HeroHeader extends StatelessWidget {
                       child: Column(
                         children: [
                           Text(
-                            '${DateTime.now().add(Duration(days: appointmentInDays)).day}',
+                            '${DateTime.now().add(Duration(days: inDays)).day}',
                             style: GoogleFonts.lora(
                               color: PatientPalette.navy,
                               fontSize: 30,
@@ -340,7 +450,7 @@ class _HeroHeader extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             PregnancyUtils.monthName(DateTime.now()
-                                .add(Duration(days: appointmentInDays)))
+                                .add(Duration(days: inDays)))
                                 .toUpperCase(),
                             style: GoogleFonts.inter(
                               color: PatientPalette.navy,
@@ -365,7 +475,7 @@ class _HeroHeader extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            'in $appointmentInDays days',
+                            'in $inDays days',
                             style: GoogleFonts.lora(
                               color: PatientPalette.ink,
                               fontSize: 21,
@@ -386,7 +496,7 @@ class _HeroHeader extends StatelessWidget {
                     // NEW: reads out the next check-up
                     ListenButton(
                       text:
-                          'Your next check-up is in $appointmentInDays days, with $doctorName at $clinicName.',
+                          'Your next check-up is in $inDays days, with $doctorName at $clinicName.',
                     ),
                   ],
                 ),

@@ -1,16 +1,43 @@
-# amma
+# AMMA
 
-A new Flutter project.
+Maternal healthcare management and emergency risk platform, built with Flutter and Firebase.
+For patients and ASHA workers.
 
-## Getting Started
+## Features in the code
 
-This project is a starting point for a Flutter application.
+- Email login with patient and ASHA roles
+- Mother registration and health checks
+- Rule-based risk assessment (`lib/screens/ai/risk_engine.dart`)
+- AMMA assistant that answers from a built-in knowledge base (`lib/ai/`)
+- Appointments, medicine reminders, help requests and referrals
+- Listen (text-to-speech) buttons
+- Government benefit information
 
-A few resources to get you started if this is your first Flutter project:
+## Run
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+```
+flutter pub get
+flutter run
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Firebase settings are in `lib/firebase_options.dart`.
+
+## Test
+
+```
+flutter analyze
+flutter test
+```
+
+Firestore security rule tests are in `rules-tests/` (see its README).
+
+## Team
+
+- Backend: Uswa Fatima
+- Frontend: Aysha Tahoor, Munazza
+
+## Limitations
+
+- Not a medical device. Risk thresholds need review by a qualified clinician.
+- The emergency request is only recorded in the app. It does not notify anyone
+  or contact an ambulance. In an emergency, call 108.

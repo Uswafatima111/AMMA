@@ -11,7 +11,6 @@ import '../../services/firestore_service.dart';
 import '../../services/health_record_service.dart';
 import '../../services/reminder_service.dart';
 import '../emergency/emergency_screen.dart';
-import '../login_screen.dart';
 import 'patient_local_reminder_controls.dart';
 
 class PatientDashboard extends StatelessWidget {
@@ -22,11 +21,7 @@ class PatientDashboard extends StatelessWidget {
 
     if (!context.mounted) return;
 
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (route) => false,
-    );
+    Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
   }
 
   @override
