@@ -1,40 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../core/theme/patient_palette.dart';
+import '../models/education_video.dart';
+import '../screens/patient/video_player_screen.dart';
 
-/// A 16:9 video card. With no [videoUrl] it shows a "coming soon" placeholder.
-/// Once you have a video, pass its link (e.g. an unlisted YouTube link) and
-/// tapping opens it. Later this can be swapped for in-app playback.
+/// A 16:9 card that opens [video] in the in-app player.
 class VideoSlot extends StatelessWidget {
-  final String title;
-  final String? videoUrl;
+  final EducationVideo video;
 
-  const VideoSlot({super.key, required this.title, this.videoUrl});
-
-  Future<void> _play(BuildContext context) async {
-    if (videoUrl == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This video is coming soon')),
-      );
-      return;
-    }
-    try {
-      await launchUrl(Uri.parse(videoUrl!),
-          mode: LaunchMode.externalApplication);
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open the video')),
-        );
-      }
-    }
-  }
+  const VideoSlot({super.key, required this.video});
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: () => _play(context),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => VideoPlayerScreen(video: video),
+        ),
+      ),
       borderRadius: BorderRadius.circular(20),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
@@ -43,12 +26,13 @@ class VideoSlot extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Container(
-                decoration: const BoxDecoration(
+              Image.asset(video.poster, fit: BoxFit.cover),
+              const DecoratedBox(
+                decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [PatientPalette.navy, PatientPalette.navyDeep],
+                    begin: Alignment.center,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, PatientPalette.navyDeep],
                   ),
                 ),
               ),
@@ -67,34 +51,26 @@ class VideoSlot extends StatelessWidget {
               Positioned(
                 left: 14,
                 right: 14,
-                bottom: 12,
-                child: Text(
-                  title,
-                  style: GoogleFonts.lora(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                  ),
+                bottom: 10,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      video.title(VideoLanguage.english),
+                      style: GoogleFonts.lora(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      VideoLanguage.values.map((l) => l.label).join('  •  '),
+                      style: GoogleFonts.inter(
+                          color: Colors.white, fontSize: 12),
+                    ),
+                  ],
                 ),
               ),
-              if (videoUrl == null)
-                Positioned(
-                  top: 12,
-                  left: 12,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      'Video coming soon',
-                      style: GoogleFonts.inter(
-                          color: Colors.white, fontSize: 11),
-                    ),
-                  ),
-                ),
             ],
           ),
         ),

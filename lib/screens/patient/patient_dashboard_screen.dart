@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_theme.dart' show RiskColors;
 import '../../core/theme/patient_palette.dart';
 import '../../core/utils/pregnancy_utils.dart';
+import '../../models/education_video.dart';
 import '../../widgets/video_slot.dart';
 import '../../widgets/dev_switch_button.dart';
 import '../../widgets/listen_button.dart'; // NEW
@@ -21,12 +22,6 @@ class _PatientData {
   final String name;
   final String? ashaPhone;
   const _PatientData({this.weeks, this.motherId, this.name = '', this.ashaPhone});
-}
-
-class _VideoEntry {
-  final String title;
-  final String? url;
-  const _VideoEntry(this.title, [this.url]);
 }
 
 class PatientDashboardScreen extends StatefulWidget {
@@ -75,18 +70,6 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
       ashaPhone: phone,
     );
   }
-
-  // Video titles are placeholders. Add a url when a video is ready.
-  static const List<_VideoEntry> _duringPregnancy = [
-    _VideoEntry('Eating well'),
-    _VideoEntry('Iron tablets'),
-    _VideoEntry('Rest and sleep'),
-    _VideoEntry('Warning signs: go to hospital'),
-  ];
-  static const List<_VideoEntry> _afterDelivery = [
-    _VideoEntry('Feeding your baby'),
-    _VideoEntry('Caring for yourself'),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -190,14 +173,13 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const _SectionTitle('Free food, check-ups and delivery'),
                 const _SectionTitle('My medicines'),
                 MyMedicinesSection(
                   motherId: data.motherId ?? '',
                   patientName: data.name,
                   demo: _preview,
                 ),
-                const VideoSlot(title: 'What the government gives you'),
+                const _SectionTitle('Free food, check-ups and delivery'),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
@@ -213,19 +195,11 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
                   ),
                 ),
                 const _SectionTitle('During pregnancy'),
-                ..._duringPregnancy.map(
-                  (v) => Padding(
+                for (final video in EducationVideo.all)
+                  Padding(
                     padding: const EdgeInsets.only(bottom: 14),
-                    child: VideoSlot(title: v.title, videoUrl: v.url),
+                    child: VideoSlot(video: video),
                   ),
-                ),
-                const _SectionTitle('After delivery'),
-                ..._afterDelivery.map(
-                  (v) => Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: VideoSlot(title: v.title, videoUrl: v.url),
-                  ),
-                ),
               ],
             ),
           ),
