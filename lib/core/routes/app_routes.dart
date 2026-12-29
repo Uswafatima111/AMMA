@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../screens/auth/login_screen.dart';
 import '../../screens/asha/asha_dashboard_screen.dart';
+import '../../screens/asha/mother_reminders_screen.dart';
 import '../../screens/asha/mothers_list_screen.dart';
 import '../../screens/patient/patient_dashboard_screen.dart';
 import '../../screens/patient/benefits_screen.dart';
@@ -27,6 +28,7 @@ class AppRoutes {
   static const String motherProfile = '/mother-profile';
   static const String mothersList = '/mothers-list';
   static const String healthCheck = '/health-check';
+  static const String motherReminders = '/mother-reminders';
   static const String riskResult = '/risk-result';
   static const String benefits = '/benefits';
   static const String benefitDetail = '/benefit-detail';
@@ -68,6 +70,10 @@ class AppRoutes {
       },
       healthCheck: (context) => switch (_arguments(context)) {
         final MotherModel mother => HealthCheckScreen(mother: mother),
+        _ => const StartScreen(),
+      },
+      motherReminders: (context) => switch (_arguments(context)) {
+        final MotherModel mother => MotherRemindersScreen(mother: mother),
         _ => const StartScreen(),
       },
       riskResult: (context) => switch (_arguments(context)) {

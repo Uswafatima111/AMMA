@@ -6,6 +6,7 @@ import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/mother_mapper.dart';
 import '../../models/mother_model.dart';
+import '../../services/appointment_service.dart';
 import '../../services/asha_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/emergency_service.dart';
@@ -13,6 +14,7 @@ import '../../services/firestore_service.dart';
 import '../../widgets/dev_switch_button.dart';
 import 'anc_schedule_screen.dart';
 import 'asha_emergency_screen.dart';
+import 'asha_summary_header.dart';
 
 class AshaDashboardScreen extends StatefulWidget {
   const AshaDashboardScreen({super.key});
@@ -28,6 +30,7 @@ class _AshaDashboardScreenState extends State<AshaDashboardScreen> {
   // Created once, so rebuilding the screen does not reload everything.
   late final _mothers = FirestoreService().getMothersAssignedToAsha(uid!);
   late final _emergencies = EmergencyService().watchOpenEmergencies();
+  late final _checkUps = AppointmentService().watchOpenCheckUpsForAsha();
   late final _profile = AuthService().getUserProfile(uid!);
 
   @override
@@ -43,6 +46,11 @@ class _AshaDashboardScreenState extends State<AshaDashboardScreen> {
         MaterialPageRoute(builder: (_) => const AshaEmergencyScreen()),
       );
 
+  void _openSchedule() => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const AncScheduleScreen()),
+      );
+
   @override
   Widget build(BuildContext context) {
 
@@ -56,6 +64,8 @@ class _AshaDashboardScreenState extends State<AshaDashboardScreen> {
         ),
         floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
         body: SafeArea(
+          // The coloured summary reaches behind the status bar.
+          top: uid == null,
           child: uid == null
               ? Center(
                   child: Column(
@@ -92,9 +102,6 @@ class _AshaDashboardScreenState extends State<AshaDashboardScreen> {
                     final fromCache =
                         snapshot.data?.metadata.isFromCache ?? true;
 
-                    int count(RiskLevel l) =>
-                        mothers.where((m) => m.riskLevel == l).length;
-
                     // Highest risk first, only mothers who are not low risk.
                     final attention = mothers
                         .where((m) => m.riskLevel != RiskLevel.low)
@@ -102,138 +109,118 @@ class _AshaDashboardScreenState extends State<AshaDashboardScreen> {
                       ..sort(MotherModel.byUrgency);
 
                     return SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _TopBar(profile: _profile, offline: fromCache),
-                          const SizedBox(height: 24),
-                          _EmergencyBanner(
-                            emergencies: _emergencies,
-                            onTap: _openEmergencies,
-                          ),
-                          if (snapshot.hasError)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              child: Text(
-                                'Could not load mothers: ${snapshot.error}',
-                                style: GoogleFonts.inter(
-                                    color: RiskColors.high, fontSize: 13),
-                              ),
+                          AshaSummaryHeader(
+                            mothers: snapshot.hasData ? mothers : null,
+                            checkUps: _checkUps,
+                            onOpenSchedule: _openSchedule,
+                            topBar:
+                                _TopBar(profile: _profile, offline: fromCache),
+                            emergencyBanner: _EmergencyBanner(
+                              emergencies: _emergencies,
+                              onTap: _openEmergencies,
                             ),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _StatTile(
-                                  label: 'Total mothers',
-                                  value: '${mothers.length}',
-                                  color: AshaColors.ink,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _StatTile(
-                                  label: 'Low',
-                                  value: '${count(RiskLevel.low)}',
-                                  color: RiskColors.low,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _StatTile(
-                                  label: 'Moderate',
-                                  value: '${count(RiskLevel.moderate)}',
-                                  color: RiskColors.moderate,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _StatTile(
-                                  label: 'High',
-                                  value: '${count(RiskLevel.high)}',
-                                  color: RiskColors.high,
-                                ),
-                              ),
-                            ],
                           ),
-                          const SizedBox(height: 28),
-                          ElevatedButton.icon(
-                            onPressed: () => Navigator.pushNamed(
-                                context, '/register-mother'),
-                            icon:
-                                const Icon(Icons.person_add_alt_1, size: 20),
-                            label: const Text('Register mother'),
-                          ),
-                          const SizedBox(height: 28),
-                          Text('Needs attention today',
-                              style:
-                                  Theme.of(context).textTheme.headlineMedium),
-                          const SizedBox(height: 12),
-                          if (attention.isEmpty)
-                            Text(
-                              mothers.isEmpty
-                                  ? 'No mothers registered yet'
-                                  : 'No mothers need attention right now',
-                              style: GoogleFonts.inter(
-                                  color: AshaColors.inkMuted),
-                            )
-                          else
-                            ...attention.take(_attentionShown).indexed.map(
-                                  (entry) => _AttentionCard(
-                                    rank: entry.$1 + 1,
-                                    mother: entry.$2,
-                                    onTap: () => Navigator.pushNamed(
-                                      context,
-                                      '/mother-profile',
-                                      arguments: entry.$2,
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (snapshot.hasError)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 16),
+                                    child: Text(
+                                      'Could not load mothers: ${snapshot.error}',
+                                      style: GoogleFonts.inter(
+                                          color: RiskColors.high, fontSize: 13),
                                     ),
                                   ),
+                                ElevatedButton.icon(
+                                  onPressed: () => Navigator.pushNamed(
+                                      context, '/register-mother'),
+                                  icon:
+                                      const Icon(Icons.person_add_alt_1, size: 20),
+                                  label: const Text('Register mother'),
                                 ),
-                          if (attention.length > _attentionShown)
-                            TextButton(
-                              onPressed: () => Navigator.pushNamed(
-                                  context, '/mothers-list'),
-                              child: Text('See all ${attention.length}'),
+                                const SizedBox(height: 28),
+                                Text('Needs attention today',
+                                    style:
+                                        Theme.of(context).textTheme.headlineMedium),
+                                const SizedBox(height: 12),
+                                if (attention.isEmpty)
+                                  Text(
+                                    mothers.isEmpty
+                                        ? 'No mothers registered yet'
+                                        : 'No mothers need attention right now',
+                                    style: GoogleFonts.inter(
+                                        color: AshaColors.inkMuted),
+                                  )
+                                else
+                                  ...attention.take(_attentionShown).indexed.map(
+                                        (entry) => _AttentionCard(
+                                          rank: entry.$1 + 1,
+                                          mother: entry.$2,
+                                          onTap: () => Navigator.pushNamed(
+                                            context,
+                                            '/mother-profile',
+                                            arguments: entry.$2,
+                                          ),
+                                        ),
+                                      ),
+                                if (attention.length > _attentionShown)
+                                  TextButton(
+                                    onPressed: () => Navigator.pushNamed(
+                                        context, '/mothers-list'),
+                                    child: Text('See all ${attention.length}'),
+                                  ),
+                                const SizedBox(height: 28),
+                                Text('Tools',
+                                    style:
+                                        Theme.of(context).textTheme.headlineMedium),
+                                const SizedBox(height: 12),
+                                _ToolRow(
+                                  icon: Icons.favorite_border,
+                                  label: 'Health check',
+                                  onTap: () => Navigator.pushNamed(
+                                      context, '/mothers-list',
+                                      arguments: '/health-check'),
+                                ),
+                                _ToolRow(
+                                  icon: Icons.add_alarm,
+                                  label: 'Add reminder',
+                                  onTap: () => Navigator.pushNamed(
+                                    context,
+                                    '/mothers-list',
+                                    arguments: AppRoutes.motherReminders,
+                                  ),
+                                ),
+                                _ToolRow(
+                                  icon: Icons.groups_outlined,
+                                  label: 'My mothers',
+                                  onTap: () =>
+                                      Navigator.pushNamed(context, '/mothers-list'),
+                                ),
+                                _ToolRow(
+                                  icon: Icons.calendar_month_outlined,
+                                  label: 'ANC schedule',
+                                  onTap: _openSchedule,
+                                ),
+                                _ToolRow(
+                                  icon: Icons.emergency_outlined,
+                                  label: 'Emergency',
+                                  onTap: _openEmergencies,
+                                  isUrgent: true,
+                                ),
+                                _ToolRow(
+                                  icon: Icons.smart_toy_outlined,
+                                  label: 'Ask AMMA',
+                                  onTap: () =>
+                                      Navigator.pushNamed(context, '/amma-chat'),
+                                ),
+                              ],
                             ),
-                          const SizedBox(height: 28),
-                          Text('Tools',
-                              style:
-                                  Theme.of(context).textTheme.headlineMedium),
-                          const SizedBox(height: 12),
-                          _ToolRow(
-                            icon: Icons.favorite_border,
-                            label: 'Health check',
-                            onTap: () => Navigator.pushNamed(
-                                context, '/mothers-list',
-                                arguments: '/health-check'),
-                          ),
-                          _ToolRow(
-                            icon: Icons.groups_outlined,
-                            label: 'My mothers',
-                            onTap: () =>
-                                Navigator.pushNamed(context, '/mothers-list'),
-                          ),
-                          _ToolRow(
-                            icon: Icons.calendar_month_outlined,
-                            label: 'ANC schedule',
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const AncScheduleScreen(),
-                              ),
-                            ),
-                          ),
-                          _ToolRow(
-                            icon: Icons.emergency_outlined,
-                            label: 'Emergency',
-                            onTap: _openEmergencies,
-                            isUrgent: true,
-                          ),
-                          _ToolRow(
-                            icon: Icons.smart_toy_outlined,
-                            label: 'Ask AMMA',
-                            onTap: () =>
-                                Navigator.pushNamed(context, '/amma-chat'),
                           ),
                         ],
                       ),
@@ -271,12 +258,12 @@ class _TopBar extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 22,
-              backgroundColor: AshaColors.primary.withValues(alpha: 0.12),
+              backgroundColor: Colors.white24,
               child: Text(
                 initial,
                 style: GoogleFonts.inter(
                   fontWeight: FontWeight.w700,
-                  color: AshaColors.primaryDark,
+                  color: Colors.white,
                   fontSize: 18,
                 ),
               ),
@@ -291,12 +278,12 @@ class _TopBar extends StatelessWidget {
                     style: GoogleFonts.inter(
                       fontWeight: FontWeight.w700,
                       fontSize: 17,
-                      color: AshaColors.ink,
+                      color: Colors.white,
                     ),
                   ),
                   Text('ASHA Worker',
                       style: GoogleFonts.inter(
-                          fontSize: 13, color: AshaColors.inkMuted)),
+                          fontSize: 13, color: Colors.white70)),
                 ],
               ),
             ),
@@ -304,9 +291,7 @@ class _TopBar extends StatelessWidget {
               padding:
                   const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: offline
-                    ? AshaColors.inkMuted.withValues(alpha: 0.1)
-                    : RiskColors.low.withValues(alpha: 0.1),
+                color: Colors.white24,
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Row(
@@ -317,7 +302,7 @@ class _TopBar extends StatelessWidget {
                         ? Icons.cloud_off_outlined
                         : Icons.cloud_done_outlined,
                     size: 14,
-                    color: offline ? AshaColors.inkMuted : RiskColors.low,
+                    color: Colors.white,
                   ),
                   const SizedBox(width: 4),
                   Text(
@@ -325,7 +310,7 @@ class _TopBar extends StatelessWidget {
                     style: GoogleFonts.inter(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: offline ? AshaColors.inkMuted : RiskColors.low,
+                      color: Colors.white,
                     ),
                   ),
                 ],
@@ -333,7 +318,7 @@ class _TopBar extends StatelessWidget {
             ),
             IconButton(
               tooltip: 'Log out',
-              icon: const Icon(Icons.logout, color: AshaColors.inkMuted),
+              icon: const Icon(Icons.logout, color: Colors.white),
               onPressed: () => _logout(context),
             ),
           ],
@@ -358,7 +343,7 @@ class _EmergencyBanner extends StatelessWidget {
           final open = snapshot.data ?? const [];
           if (open.isEmpty) return const SizedBox.shrink();
           return Padding(
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.only(top: 16),
             child: Material(
               color: RiskColors.high,
               borderRadius: BorderRadius.circular(12),
@@ -380,39 +365,6 @@ class _EmergencyBanner extends StatelessWidget {
           );
         },
       );
-}
-
-class _StatTile extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-
-  const _StatTile(
-      {required this.label, required this.value, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-      decoration: BoxDecoration(
-        color: AshaColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AshaColors.border),
-      ),
-      child: Column(
-        children: [
-          Text(value,
-              style: GoogleFonts.inter(
-                  fontSize: 20, fontWeight: FontWeight.w700, color: color)),
-          const SizedBox(height: 2),
-          Text(label,
-              textAlign: TextAlign.center,
-              style:
-                  GoogleFonts.inter(fontSize: 11, color: AshaColors.inkMuted)),
-        ],
-      ),
-    );
-  }
 }
 
 class _AttentionCard extends StatelessWidget {

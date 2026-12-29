@@ -13,13 +13,16 @@ import '../../models/education_video.dart';
 import '../../widgets/video_slot.dart';
 import '../../widgets/dev_switch_button.dart';
 import '../../widgets/listen_button.dart'; // NEW
+import '../../widgets/reminder_editor_dialog.dart';
 import '../../services/appointment_service.dart';
 import '../../services/asha_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
+import '../../services/reminder_service.dart';
 import '../emergency/emergency_screen.dart';
 import 'patient_dashboard.dart';
 import 'patient_local_reminder_controls.dart';
+import 'patient_reminders_screen.dart';
 
 class _CheckUp {
   final DateTime date;
@@ -279,17 +282,59 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const _SectionTitle('My medicines'),
+                const _SectionTitle('My medicines and reminders'),
                 MyMedicinesSection(
                   motherId: data.motherId ?? '',
                   patientName: data.name,
                   demo: _preview,
                 ),
-                if (data.uid != null && data.motherId != null)
+                if (data.uid != null && data.motherId != null) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: () => showReminderEditor(
+                            context,
+                            service: ReminderService(),
+                            motherId: data.motherId!,
+                            forMother: true,
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: PatientPalette.navy,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(0, 48),
+                          ),
+                          icon: const Icon(Icons.add_alarm),
+                          label: const Text('Add reminder'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => PatientRemindersScreen(
+                                motherId: data.motherId!,
+                                patientUid: data.uid!,
+                              ),
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: PatientPalette.navy,
+                            minimumSize: const Size(0, 48),
+                          ),
+                          icon: const Icon(Icons.edit),
+                          label: const Text('Change'),
+                        ),
+                      ),
+                    ],
+                  ),
                   PatientLocalReminderControls(
                     patientUid: data.uid!,
                     motherId: data.motherId!,
                   ),
+                ],
                 const _SectionTitle('Free food, check-ups and delivery'),
                 Align(
                   alignment: Alignment.centerRight,

@@ -122,20 +122,21 @@ Collection: `medicine_reminders`
 
 Fields:
 - `motherId`: stable ID of `mothers/{motherId}`
-- `medicineName`: ASHA-entered name
-- `instructions`: ASHA-entered instructions; the app does not recommend a
-  medicine or dose
+- `medicineName`: name entered by the ASHA or the mother
+- `instructions`: entered instructions; the app does not recommend a medicine or
+  dose. May be empty when `kind` is `other`
+- `kind`: optional, `medicine` (default) or `other`, such as drinking water
 - `startDate`, `endDate`: Firestore Timestamps, inclusive date range
 - `reminderTime`: local 24-hour `HH:mm`
 - `active`: boolean
-- `createdBy`: creating ASHA UID
+- `createdBy`: UID of the ASHA or patient who added it
 - `createdAt`: Firestore Timestamp
 - `updatedAt`: Firestore Timestamp, when edited or activated/deactivated
 
-Only the ASHA currently assigned to the mother can create, edit, activate, or
-deactivate a reminder. Patients can read reminders only for their linked
-mother. `motherId`, creator, and creation time remain immutable. The assigned
-ASHA may edit the supplied medicine name, instructions, dates, and time.
+The assigned ASHA can create, edit, pause and resume a mother's reminders. The
+mother can create, edit, pause and delete the ones she added. On her ASHA's
+reminders she can only change the time or pause them. `motherId`, creator, and
+creation time remain immutable.
 
 Patients can opt in to device-local appointment and medicine notifications.
 They are scheduled on that device from authorized Firestore streams; there is

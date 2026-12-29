@@ -1057,13 +1057,54 @@ describe('AMMA Firestore security rules', () => {
     await assertFails(updateDoc(reminderRef, {
       createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     }));
-    await assertFails(updateDoc(doc(patientDb, path), {
-      active: true, updatedAt: serverTimestamp(),
+    // The mother may move or pause it, but not change what it says.
+    await assertSucceeds(updateDoc(doc(patientDb, path), {
+      active: true, reminderTime: '20:00', updatedAt: serverTimestamp(),
     }));
+    for (const change of [
+      {medicineName: 'Changed'}, {instructions: 'Changed'},
+      {endDate: Timestamp.fromMillis(Date.UTC(2031, 0, 1))}, {kind: 'other'},
+      {createdBy: patientUid}, {motherId: otherMotherId},
+    ]) {
+      await assertFails(updateDoc(doc(patientDb, path), {
+        ...change, updatedAt: serverTimestamp(),
+      }));
+    }
+    await assertFails(doc(patientDb, path).delete());
     await assertFails(updateDoc(doc(
       authenticatedContext(environment, otherAshaUid).firestore(), path,
     ), {active: true, updatedAt: serverTimestamp()}));
     await assertFails(setDoc(doc(patientDb, 'medicine_reminders/patient-created'), reminder));
+  });
+  it('lets a mother manage the reminders she added', async () => {
+    await seedBase();
+    const path = 'medicine_reminders/own-reminder';
+    const reminder = {
+      motherId, medicineName: 'Drink water', instructions: '', kind: 'other',
+      startDate: Timestamp.fromMillis(Date.UTC(2030, 0, 1)),
+      endDate: Timestamp.fromMillis(Date.UTC(2030, 0, 5)),
+      reminderTime: '08:30', active: true, createdBy: patientUid,
+      createdAt: serverTimestamp(),
+    };
+    const as = (uid) => authenticatedContext(environment, uid).firestore();
+    const own = doc(as(patientUid), path);
+    for (const bad of [
+      {motherId: otherMotherId}, {createdBy: assignedAshaUid}, {kind: 'x'},
+      {kind: 'medicine'}, {medicineName: ''}, {extra: 1},
+    ]) await assertFails(setDoc(own, {...reminder, ...bad}));
+    await assertFails(setDoc(doc(as(otherPatientUid), path), {
+      ...reminder, createdBy: otherPatientUid,
+    }));
+    await assertSucceeds(setDoc(own, reminder));
+    await assertSucceeds(updateDoc(own, {
+      medicineName: 'Walk', instructions: 'After dinner', reminderTime: '19:00',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(getDoc(doc(as(assignedAshaUid), path)));
+    await assertFails(getDoc(doc(as(otherPatientUid), path)));
+    await assertFails(doc(as(otherPatientUid), path).delete());
+    await assertFails(doc(as(assignedAshaUid), path).delete());
+    await assertSucceeds(own.delete());
   });
   it('moves reminder access to the new assigned ASHA after reassignment', async () => {
     await seedBase();

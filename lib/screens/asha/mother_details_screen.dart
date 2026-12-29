@@ -152,6 +152,7 @@ class MotherDetailsScreen extends StatelessWidget {
             AshaMedicineRemindersSection(
               motherId: mother['id'] as String,
               reminderService: ReminderService(),
+              patientUid: patientUid,
             ),
 
             const SizedBox(height: 20),

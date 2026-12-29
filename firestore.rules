@@ -401,50 +401,52 @@ service cloud.firestore {
     }
 
     match /medicine_reminders/{reminderId} {
-      allow create: if isAsha() &&
+      function validReminder(data) {
+        return data.medicineName is string &&
+          data.medicineName.size() > 0 && data.medicineName.size() <= 120 &&
+          data.get('kind', 'medicine') in ['medicine', 'other'] &&
+          data.instructions is string && data.instructions.size() <= 1000 &&
+          (data.instructions.size() > 0 || data.get('kind', 'medicine') == 'other') &&
+          data.startDate is timestamp && data.endDate is timestamp &&
+          data.startDate <= data.endDate &&
+          data.reminderTime is string &&
+          data.reminderTime.matches('^(?:[01][0-9]|2[0-3]):[0-5][0-9]$') &&
+          data.active is bool;
+      }
+
+      allow create: if signedIn() &&
         request.resource.data.keys().hasOnly([
           'motherId', 'medicineName', 'instructions', 'startDate', 'endDate',
-          'reminderTime', 'active', 'createdBy', 'createdAt'
+          'reminderTime', 'active', 'createdBy', 'createdAt', 'kind'
         ]) && request.resource.data.motherId is string &&
         request.resource.data.motherId.size() <= 200 &&
-        assignedToMother(request.resource.data.motherId) &&
-        request.resource.data.medicineName is string &&
-        request.resource.data.medicineName.size() > 0 &&
-        request.resource.data.medicineName.size() <= 120 &&
-        request.resource.data.instructions is string &&
-        request.resource.data.instructions.size() > 0 &&
-        request.resource.data.instructions.size() <= 1000 &&
-        request.resource.data.startDate is timestamp &&
-        request.resource.data.endDate is timestamp &&
-        request.resource.data.startDate <= request.resource.data.endDate &&
-        request.resource.data.reminderTime is string &&
-        request.resource.data.reminderTime.matches('^(?:[01][0-9]|2[0-3]):[0-5][0-9]$') &&
+        validReminder(request.resource.data) &&
         request.resource.data.active == true &&
         request.resource.data.createdBy == request.auth.uid &&
-        request.resource.data.createdAt == request.time;
+        request.resource.data.createdAt == request.time &&
+        (assignedToMother(request.resource.data.motherId) ||
+          patientOwnsMother(request.resource.data.motherId));
       allow read: if resource.data.motherId is string &&
         (patientOwnsMother(resource.data.motherId) ||
           (isAsha() && assignedToMother(resource.data.motherId)));
-      allow update: if isAsha() && assignedToMother(resource.data.motherId) &&
-        request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly([
-            'medicineName', 'instructions', 'startDate', 'endDate',
-            'reminderTime', 'active', 'updatedAt'
-          ]) &&
-        request.resource.data.medicineName is string &&
-        request.resource.data.medicineName.size() > 0 &&
-        request.resource.data.medicineName.size() <= 120 &&
-        request.resource.data.instructions is string &&
-        request.resource.data.instructions.size() > 0 &&
-        request.resource.data.instructions.size() <= 1000 &&
-        request.resource.data.startDate is timestamp &&
-        request.resource.data.endDate is timestamp &&
-        request.resource.data.startDate <= request.resource.data.endDate &&
-        request.resource.data.reminderTime is string &&
-        request.resource.data.reminderTime.matches('^(?:[01][0-9]|2[0-3]):[0-5][0-9]$') &&
-        request.resource.data.active is bool &&
-        request.resource.data.updatedAt == request.time;
-      allow delete: if false;
+      // A mother fully controls the reminders she added. On her ASHA's
+      // reminders she may only change the time or pause them, so the medicine
+      // and its instructions stay as the care team wrote them.
+      allow update: if signedIn() &&
+        validReminder(request.resource.data) &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'medicineName', 'instructions', 'startDate', 'endDate',
+          'reminderTime', 'active', 'updatedAt', 'kind'
+        ]) &&
+        (assignedToMother(resource.data.motherId) ||
+          (patientOwnsMother(resource.data.motherId) &&
+            (resource.data.createdBy == request.auth.uid ||
+              request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['reminderTime', 'active', 'updatedAt']))));
+      allow delete: if signedIn() &&
+        resource.data.createdBy == request.auth.uid &&
+        patientOwnsMother(resource.data.motherId);
     }
 
     match /alerts/{alertId} {

@@ -20,7 +20,11 @@ class MotherModel {
 
   /// Code she links her own login with, and whether she has used it.
   final String? linkCode;
-  final bool hasLogin;
+  bool get hasLogin => patientUid != null;
+  final String? patientUid;
+
+  /// Her latest readings. Registration counts as the first check.
+  final DateTime? lastCheckAt;
 
   const MotherModel({
     required this.id,
@@ -38,7 +42,8 @@ class MotherModel {
     required this.createdAt,
     this.riskScore = 0,
     this.linkCode,
-    this.hasLogin = false,
+    this.patientUid,
+    this.lastCheckAt,
   });
 
   /// Most urgent first: risk level, then score, then name.

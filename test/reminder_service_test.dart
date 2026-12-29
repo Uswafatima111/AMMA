@@ -289,4 +289,71 @@ void main() {
     expect(result.docs.map((document) => document.id), ['for-mother-1']);
     expect(() => service.watchForMother(' '), throwsArgumentError);
   });
+
+  test('a mother manages her own reminders and only times of the ASHA\'s',
+      () async {
+    final firestore = await setup();
+    ReminderService as(String uid) =>
+        ReminderService(firestore: firestore, auth: _TestAuth(uid));
+    Future<String> create(ReminderService by, String name) =>
+        by.createReminder(
+          motherId: motherId,
+          medicineName: name,
+          instructions: '',
+          startDate: start,
+          endDate: end,
+          reminderTime: '08:30',
+          isMedicine: false,
+        );
+    Future<Map<String, dynamic>?> read(String id) async =>
+        (await firestore.doc('medicine_reminders/$id').get()).data();
+    final mother = as('patient-1');
+
+    final own = await create(mother, 'Drink water');
+    expect((await read(own))!['createdBy'], 'patient-1');
+    await mother.updateReminder(
+      reminderId: own,
+      medicineName: 'Go for a walk',
+      instructions: '',
+      startDate: start,
+      endDate: end,
+      reminderTime: '17:00',
+      isMedicine: false,
+    );
+    expect((await read(own))!['medicineName'], 'Go for a walk');
+
+    final fromAsha = await create(as(assignedAsha), 'Clinic visit bag');
+    await mother.setTime(reminderId: fromAsha, reminderTime: '21:15');
+    await mother.setActive(reminderId: fromAsha, active: false);
+    expect((await read(fromAsha))!['reminderTime'], '21:15');
+    expect((await read(fromAsha))!['active'], isFalse);
+    await expectLater(mother.deleteReminder(fromAsha), throwsStateError);
+    await expectLater(
+      mother.setTime(reminderId: fromAsha, reminderTime: '25:00'),
+      throwsArgumentError,
+    );
+
+    await expectLater(
+      as(unrelatedAsha).setActive(reminderId: own, active: false),
+      throwsStateError,
+    );
+    await mother.deleteReminder(own);
+    expect(await read(own), isNull);
+  });
+
+  test('a medicine still needs instructions', () async {
+    final firestore = await setup();
+    await expectLater(
+      ReminderService(firestore: firestore, auth: _TestAuth('patient-1'))
+          .createReminder(
+        motherId: motherId,
+        medicineName: 'Medicine A',
+        instructions: ' ',
+        startDate: start,
+        endDate: end,
+        reminderTime: '08:30',
+      ),
+      throwsArgumentError,
+    );
+  });
 }

@@ -19,3 +19,9 @@ String daysAwayText(DateTime at, {DateTime? now}) {
       .inDays;
   return switch (days) { 0 => 'Today', 1 => 'Tomorrow', _ => 'in $days days' };
 }
+
+/// 14:05 becomes 2:05 pm.
+String reminderTimeText(String time) {
+  final parts = time.split(':').map(int.parse).toList();
+  return clockText(DateTime(2000, 1, 1, parts[0], parts[1]));
+}

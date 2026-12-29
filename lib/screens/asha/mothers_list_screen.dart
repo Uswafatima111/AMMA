@@ -8,7 +8,7 @@ import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 
 class MothersListScreen extends StatefulWidget {
-  /// The page a mother opens: her profile, or a new health check.
+  /// The page a mother opens: her profile, a new health check or reminders.
   final String opens;
 
   const MothersListScreen({super.key, this.opens = '/mother-profile'});
@@ -34,9 +34,11 @@ class _MothersListScreenState extends State<MothersListScreen> {
           elevation: 0,
           iconTheme: const IconThemeData(color: AshaColors.ink),
           title: Text(
-            widget.opens == '/health-check'
-                ? 'Choose a mother to check'
-                : 'My mothers',
+            switch (widget.opens) {
+              '/health-check' => 'Choose a mother to check',
+              '/mother-reminders' => 'Choose a mother',
+              _ => 'My mothers',
+            },
             style: GoogleFonts.inter(
                 fontWeight: FontWeight.w700, color: AshaColors.ink),
           ),

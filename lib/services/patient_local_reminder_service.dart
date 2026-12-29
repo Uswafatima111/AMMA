@@ -244,7 +244,9 @@ class PatientLocalReminderService {
           medicines.add(
             LocalReminderSchedule(
               key: 'medicine:${row['id'] ?? ''}:${day.toIso8601String()}',
-              title: 'Medicine reminder',
+              title: row['kind'] == 'other'
+                  ? 'AMMA reminder'
+                  : 'Medicine reminder',
               when: occurrence,
             ),
           );
@@ -423,7 +425,7 @@ class PatientLocalReminderService {
       now: DateTime.now(),
     );
     final signature = schedules
-        .map((s) => '${s.key}@${s.when.toIso8601String()}@${s.body}')
+        .map((s) => '${s.key}@${s.when.toIso8601String()}@${s.title}@${s.body}')
         .join('|');
     if (signature == _lastSynced) return;
     _lastSynced = signature;
