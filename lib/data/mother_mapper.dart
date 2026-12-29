@@ -10,6 +10,7 @@ class MotherMapper {
         v is num ? v.toDouble() : double.tryParse('${v ?? ''}') ?? 0;
 
     final created = data['createdAt'];
+    final checked = data['lastCheckAt'] ?? created;
     final rawSymptoms = data['symptoms'];
 
     return MotherModel(
@@ -29,6 +30,10 @@ class MotherMapper {
       riskLevel: riskFrom(data['riskLevel']),
       assignedAshaId: (data['assignedAshaId'] ?? '').toString(),
       createdAt: created is Timestamp ? created.toDate() : DateTime.now(),
+      riskScore: toInt(data['riskScore']),
+      linkCode: data['linkCode'] as String?,
+      patientUid: data['patientUid'] as String?,
+      lastCheckAt: checked is Timestamp ? checked.toDate() : null,
     );
   }
 

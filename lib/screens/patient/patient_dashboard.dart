@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../../core/utils/date_text.dart';
 import '../ai/ai_risk_screen.dart';
 import '../ai/amma_chat_screen.dart';
 import '../../services/alert_service.dart';
@@ -10,8 +11,8 @@ import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../services/health_record_service.dart';
 import '../../services/reminder_service.dart';
+import '../../widgets/request_delivery.dart';
 import '../emergency/emergency_screen.dart';
-import 'patient_local_reminder_controls.dart';
 
 class PatientDashboard extends StatelessWidget {
   const PatientDashboard({super.key});
@@ -101,7 +102,9 @@ class PatientDashboard extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => const EmergencyScreen(),
+                          builder: (_) => EmergencyScreen(
+                            patientName: mother['name']?.toString() ?? '',
+                          ),
                         ),
                       );
                     },
@@ -129,7 +132,10 @@ class PatientDashboard extends StatelessWidget {
                   child: ElevatedButton.icon(
                     onPressed: () {
                       final pregnancyWeek =
-                          (mother['pregnancyWeek'] as num?)?.toInt() ?? 0;
+                          ((mother['gestationalWeeks'] ?? mother['pregnancyWeek'])
+                                  as num?)
+                              ?.toInt() ??
+                          0;
                       Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -189,7 +195,9 @@ class PatientDashboard extends StatelessWidget {
                   child: ListTile(
                     leading: const Icon(Icons.pregnant_woman),
                     title: const Text('Pregnancy Week'),
-                    subtitle: Text('Week ${mother['pregnancyWeek']}'),
+                    subtitle: Text(
+                      'Week ${mother['gestationalWeeks'] ?? mother['pregnancyWeek']}',
+                    ),
                   ),
                 ),
 
@@ -197,7 +205,7 @@ class PatientDashboard extends StatelessWidget {
                   child: ListTile(
                     leading: const Icon(Icons.info_outline),
                     title: const Text('Status'),
-                    subtitle: Text('${mother['status']}'),
+                    subtitle: Text('${mother['status'] ?? 'Registered'}'),
                   ),
                 ),
 
@@ -232,7 +240,9 @@ class PatientDashboard extends StatelessWidget {
                       );
                     }
 
-                    final records = snapshot.data?.docs ?? [];
+                    final records = HealthRecordService.newestFirst(
+                      (snapshot.data?.docs ?? []).map((doc) => doc.data()),
+                    );
 
                     if (records.isEmpty) {
                       return const Card(
@@ -244,8 +254,8 @@ class PatientDashboard extends StatelessWidget {
                     }
 
                     return Column(
-                      children: records.map((record) {
-                        final data = record.data();
+                      children: records.map((data) {
+                        final date = data['recordedAt'] ?? data['date'];
 
                         return Card(
                           child: ListTile(
@@ -258,7 +268,7 @@ class PatientDashboard extends StatelessWidget {
                               'Weight: ${data['weight']} kg\n'
                               'Hemoglobin: '
                               '${data['hemoglobin']} g/dL\n'
-                              'Notes: ${data['notes']}',
+                              '${date is Timestamp ? dateText(date.toDate()) : 'Just now'}',
                             ),
                             isThreeLine: true,
                           ),
@@ -277,11 +287,6 @@ class PatientDashboard extends StatelessWidget {
                 ),
 
                 const SizedBox(height: 10),
-
-                PatientLocalReminderControls(
-                  patientUid: user.uid,
-                  motherId: mother['id'] as String,
-                ),
 
                 StreamBuilder<List<Map<String, dynamic>>>(
                   stream: AppointmentService().watchAppointmentsForMother(
@@ -328,9 +333,7 @@ class PatientDashboard extends StatelessWidget {
 
                         final formattedDate = date == null
                             ? 'Date not available'
-                            : '${date.day}/'
-                                  '${date.month}/'
-                                  '${date.year}';
+                            : '${dateText(date)}, ${clockText(date)}';
 
                         return Card(
                           child: ListTile(
@@ -342,8 +345,7 @@ class PatientDashboard extends StatelessWidget {
                               ),
                             ),
                             subtitle: Text(
-                              'Doctor: '
-                              '${data['doctorName']}\n'
+                              '${'${data['doctorName'] ?? ''}'.isEmpty ? '' : 'Doctor: ${data['doctorName']}\n'}'
                               'Date: $formattedDate\n'
                               'Status: ${data['status']}',
                             ),
@@ -416,7 +418,9 @@ class PatientDashboard extends StatelessWidget {
 
                 const SizedBox(height: 24),
 
-                const PatientHelpRequestCard(),
+                PatientHelpRequestCard(
+                  patientName: mother['name']?.toString() ?? '',
+                ),
 
                 const SizedBox(height: 24),
 
@@ -563,18 +567,47 @@ class _PatientAshaContactCardState extends State<PatientAshaContactCard> {
 }
 
 class PatientHelpRequestCard extends StatefulWidget {
-  const PatientHelpRequestCard({super.key});
+  final String patientName;
+
+  /// Replaced in tests.
+  final Future<void> Function(String type, String message)? sendRequest;
+  final Future<String?> Function()? loadAshaPhone;
+
+  const PatientHelpRequestCard({
+    super.key,
+    this.patientName = '',
+    this.sendRequest,
+    this.loadAshaPhone,
+  });
 
   @override
   State<PatientHelpRequestCard> createState() => _PatientHelpRequestCardState();
 }
 
 class _PatientHelpRequestCardState extends State<PatientHelpRequestCard> {
-  final AlertService _alertService = AlertService();
-  bool _submitting = false;
+  final RequestDelivery _delivery = RequestDelivery();
+  // Read early, while the number may still come from the internet.
+  late final Future<String?> _ashaPhone =
+      (widget.loadAshaPhone ?? loadAssignedAshaPhone)();
+  String _smsText = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _ashaPhone;
+  }
+
+  @override
+  void dispose() {
+    _delivery.dispose();
+    super.dispose();
+  }
+
+  Future<void> _createRequest(String type, String message) =>
+      AlertService().createPatientHelpRequest(type: type, message: message);
 
   Future<void> _submitRequest(String type) async {
-    final controller = TextEditingController();
+    var typed = '';
     final message = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -582,7 +615,7 @@ class _PatientHelpRequestCardState extends State<PatientHelpRequestCard> {
           type == 'benefit_help' ? 'Request benefit help' : 'Request an appointment',
         ),
         content: TextField(
-          controller: controller,
+          onChanged: (value) => typed = value,
           autofocus: true,
           maxLength: 1000,
           maxLines: 4,
@@ -597,36 +630,21 @@ class _PatientHelpRequestCardState extends State<PatientHelpRequestCard> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            onPressed: () => Navigator.pop(dialogContext, typed),
             child: const Text('Submit'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (message == null || message.trim().isEmpty || !mounted) return;
 
-    setState(() => _submitting = true);
-    try {
-      await _alertService.createPatientHelpRequest(type: type, message: message);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Request saved. It does not automatically notify your ASHA.',
-            ),
-          ),
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Unable to save your request. Try again.')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
+    final name = widget.patientName.trim();
+    _smsText = 'AMMA: ${name.isEmpty ? '' : 'This is $name. '}'
+        '${type == 'benefit_help' ? 'I need help with a benefit' : 'I need an appointment'}'
+        ': ${message.trim()}';
+    await _delivery.send(
+      () => (widget.sendRequest ?? _createRequest)(type, message),
+    );
   }
 
   @override
@@ -643,17 +661,39 @@ class _PatientHelpRequestCardState extends State<PatientHelpRequestCard> {
           const SizedBox(height: 8),
           const Text('Requests are stored in AMMA; no notification is sent.'),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _submitting ? null : () => _submitRequest('benefit_help'),
-            icon: const Icon(Icons.volunteer_activism),
-            label: const Text('Benefit help'),
-          ),
-          OutlinedButton.icon(
-            onPressed: _submitting
-                ? null
-                : () => _submitRequest('appointment_request'),
-            icon: const Icon(Icons.calendar_month),
-            label: const Text('Appointment request'),
+          ListenableBuilder(
+            listenable: _delivery,
+            builder: (context, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _delivery.isBusy
+                      ? null
+                      : () => _submitRequest('benefit_help'),
+                  icon: const Icon(Icons.volunteer_activism),
+                  label: const Text('Benefit help'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _delivery.isBusy
+                      ? null
+                      : () => _submitRequest('appointment_request'),
+                  icon: const Icon(Icons.calendar_month),
+                  label: const Text('Appointment request'),
+                ),
+                if (_delivery.status == DeliveryStatus.sending)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text('Sending...', textAlign: TextAlign.center),
+                  ),
+                RequestDeliveryNotice(
+                  delivery: _delivery,
+                  ashaPhone: _ashaPhone,
+                  smsText: _smsText,
+                  deliveredText: 'Request saved. It does not automatically '
+                      'notify your ASHA.',
+                ),
+              ],
+            ),
           ),
         ],
       ),

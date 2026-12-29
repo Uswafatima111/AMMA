@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../models/risk_result.dart';
 import 'firestore_service.dart';
 
 class HealthRecordService {
@@ -58,7 +59,54 @@ class HealthRecordService {
     }
   }
 
+  /// The fields the security rules accept for a new health record.
+  static Map<String, dynamic> recordData({
+    required String id,
+    required String motherId,
+    required String createdBy,
+    required String bloodPressure,
+    required double weight,
+    required double hemoglobin,
+    List<String> symptoms = const [],
+    String notes = '',
+    RiskResult? risk,
+  }) => {
+    'id': id,
+    'motherId': motherId,
+    'bloodPressure': bloodPressure,
+    'weight': weight,
+    'hemoglobin': hemoglobin,
+    'symptoms': symptoms,
+    'date': FieldValue.serverTimestamp(),
+    'recordedAt': FieldValue.serverTimestamp(),
+    'notes': notes,
+    'createdBy': createdBy,
+    if (risk != null) ...{
+      'riskLevel': risk.riskLevel.name,
+      'riskScore': risk.score,
+      'matchedRules': risk.matchedRules,
+      'explanation': risk.explanation,
+      'recommendation': risk.recommendation,
+      'ruleVersion': risk.ruleVersion,
+    },
+  };
+
+  /// Newest first. A record still being sent has no date yet and comes first.
+  static List<Map<String, dynamic>> newestFirst(
+    Iterable<Map<String, dynamic>> records,
+  ) {
+    int time(Map<String, dynamic> row) {
+      final value = row['recordedAt'] ?? row['date'];
+      return value is Timestamp ? value.millisecondsSinceEpoch : 1 << 52;
+    }
+
+    return records.toList()..sort((a, b) => time(b).compareTo(time(a)));
+  }
+
   /// Adds a health record using the new motherId contract.
+  ///
+  /// With [risk], the mother's latest readings and risk level change in the
+  /// same write, so the dashboard always matches her last check.
   ///
   /// userId remains optional for compatibility with existing callers.
   /// Both date and recordedAt are written during the migration.
@@ -70,11 +118,7 @@ class HealthRecordService {
     required double hemoglobin,
     List<String> symptoms = const [],
     String? notes,
-    String? riskLevel,
-    List<String> matchedRules = const [],
-    String? explanation,
-    String? recommendation,
-    String? ruleVersion,
+    RiskResult? risk,
   }) async {
     final uid = _auth.currentUser?.uid;
     if (uid == null || uid.isEmpty) throw StateError('Authentication required.');
@@ -118,32 +162,34 @@ class HealthRecordService {
     );
 
     final recordRef = _firestore.collection('health_records').doc();
-    final timestamp = FieldValue.serverTimestamp();
-
-    final data = <String, dynamic>{
-      'id': recordRef.id,
-      'motherId': resolvedMotherId,
-      'bloodPressure': bloodPressure,
-      'weight': weight,
-      'hemoglobin': hemoglobin,
-      'symptoms': symptoms,
-      'date': timestamp,
-      'recordedAt': timestamp,
-      'notes': notes ?? '',
-      'createdBy': uid,
-    };
-
-    if (riskLevel != null) data['riskLevel'] = riskLevel;
-    if (matchedRules.isNotEmpty) data['matchedRules'] = matchedRules;
-    if (explanation != null) data['explanation'] = explanation;
-    if (recommendation != null) data['recommendation'] = recommendation;
-    if (ruleVersion != null) data['ruleVersion'] = ruleVersion;
-
-    await _firestore.runTransaction((transaction) async {
-      final existing = await transaction.get(recordRef);
-      if (existing.exists) throw StateError('Health record ID collision; retry creation.');
-      transaction.set(recordRef, data);
-    });
+    final batch = _firestore.batch()
+      ..set(
+        recordRef,
+        recordData(
+          id: recordRef.id,
+          motherId: resolvedMotherId,
+          createdBy: uid,
+          bloodPressure: bloodPressure,
+          weight: weight,
+          hemoglobin: hemoglobin,
+          symptoms: symptoms,
+          notes: notes ?? '',
+          risk: risk,
+        ),
+      );
+    if (risk != null) {
+      batch.update(_firestore.collection('mothers').doc(resolvedMotherId), {
+        'bloodPressure': bloodPressure,
+        'weight': weight,
+        'hemoglobin': hemoglobin,
+        'symptoms': symptoms,
+        'riskLevel': risk.riskLevel.name,
+        'riskScore': risk.score,
+        'lastCheckAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+    await batch.commit();
     return recordRef.id;
   }
 

@@ -2,6 +2,7 @@
 import '../../widgets/listen_button.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_theme.dart';
 import '../../services/auth_service.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -49,7 +50,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
   
   void _devSkip(String route) {
-  Navigator.pushReplacementNamed(context, route);
+    Navigator.pushReplacementNamed(
+      context,
+      route,
+      arguments: AppRoutes.preview,
+    );
   }
 
   Future<void> _login() async {
@@ -166,10 +171,18 @@ class _LoginScreenState extends State<LoginScreen> {
                       : const Text('LOGIN'),
                 ),
 
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: _loading
+                      ? null
+                      : () => Navigator.pushNamed(context, '/sign-up'),
+                  child: const Text('New here? Create an account'),
+                ),
+
                                 if (kDebugMode || kDemoMode) ...[
                   const SizedBox(height: 24),
                   const Text(
-                    'DEV ONLY: skips login',
+                    'DEV ONLY: preview without login. Nothing can be saved.',
                     style: TextStyle(fontSize: 12, color: Colors.grey),
                   ),
                   const SizedBox(height: 8),

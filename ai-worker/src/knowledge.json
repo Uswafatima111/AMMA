@@ -1,0 +1,152 @@
+[
+  {
+    "id": "danger_signs",
+    "topic": "Pregnancy Danger Signs",
+    "content": "The Safe Motherhood Booklet lists these danger signals in pregnancy: bleeding from the vagina, fits, severe or continuous pain in the abdomen, fever, fainting, breathlessness, swelling all over the body, blurred vision, high blood pressure, fewer or no baby movements, burning when passing urine, excessive nausea and vomiting, and leaking from the vagina before labour. Labour pains or leaking before the 9th month is also a danger signal. If any of these happens, seek help immediately; do not wait for an AMMA response."
+  },
+  {
+    "id": "labour_danger_signs",
+    "topic": "Danger Signs in Labour",
+    "content": "The Safe Motherhood Booklet says to contact a referral hospital immediately for labour pains lasting more than 12 hours, leaking for more than 12 hours without labour pains, foul-smelling leaking, continuous abdominal pain, or labour pains or leaking before the 9th month. Families should not delay contacting a health facility when labour starts."
+  },
+  {
+    "id": "postnatal_danger_signs",
+    "topic": "Danger Signs After Delivery",
+    "content": "After delivery, the Safe Motherhood Booklet says to contact a referral hospital for excessive vaginal bleeding, difficulty in breathing, blurred vision and fits, fever, fainting, foul-smelling vaginal discharge, or being unable to control urine or stools. Contact the primary health centre for a tear, being unable to pass urine, burning when passing urine, lower abdominal pain, or difficulty in breastfeeding."
+  },
+  {
+    "id": "newborn_danger_signs",
+    "topic": "Newborn Danger Signs",
+    "content": "The Safe Motherhood Booklet says a newborn needs a medical officer or ANM immediately for difficulty in breathing, being unable to suck, not passing urine or stools, a red or pus-filled cord stump, many skin pustules or one large boil, jaundice, fever, diarrhoea, being dull and lethargic, seizures, red or infected eyes, or any birth defect."
+  },
+  {
+    "id": "emergency",
+    "topic": "Emergency Response and Ambulance Numbers",
+    "content": "The National Health Mission describes 108 as the emergency response number, mainly for critical care, trauma and accidents, and 102 as basic patient transport aimed at pregnant women and children, including free transfer from home to a facility. For a serious symptom, call for help now and do not wait for an AI response. AMMA does not call an ambulance for you."
+  },
+  {
+    "id": "hypertension",
+    "topic": "Blood Pressure During Pregnancy",
+    "content": "The Safe Motherhood Booklet says blood pressure should be checked at every antenatal visit, because high blood pressure can be dangerous for mother and baby, and lists high blood pressure as a danger signal. AMMA cannot interpret an individual reading. Ask a healthcare professional to assess it, especially if you also feel unwell."
+  },
+  {
+    "id": "pre_eclampsia",
+    "topic": "Pre-eclampsia",
+    "content": "WHO describes pre-eclampsia as high blood pressure with protein in the urine that appears after 20 weeks of pregnancy. Signs can include severe headache, vision problems, upper abdominal pain, nausea and vomiting, and swelling of the hands and face, but some women have no symptoms, so regular blood pressure and urine checks matter. It can progress to seizures, which can be life-threatening. Seek medical care for concerns in pregnancy or after childbirth."
+  },
+  {
+    "id": "anemia",
+    "topic": "Anemia and Hemoglobin",
+    "content": "WHO lists tiredness, dizziness, cold hands and feet, headache and shortness of breath as common symptoms of anaemia, and says pregnant women are among those most at risk. Anaemia in pregnancy is linked to premature birth and low birth weight. Speak to a health-care provider early if you have symptoms. AMMA cannot interpret a hemoglobin result or recommend a dose; discuss it with your ANM, ASHA or doctor."
+  },
+  {
+    "id": "iron_rich_food",
+    "topic": "Iron-Rich Food and Iron Absorption",
+    "content": "WHO suggests iron-rich foods such as legumes, dark green leafy vegetables, fortified cereals, lean red meat, fish and poultry, together with foods rich in vitamin C, which help the body absorb iron. Avoid tea, coffee, cocoa, bran and calcium with iron-rich meals, and take calcium and iron supplements at different times of the day."
+  },
+  {
+    "id": "iron_calcium_tablets",
+    "topic": "Iron, Folic Acid and Calcium Tablets",
+    "content": "The National Health Mission antenatal care package includes iron and folic acid (IFA) and calcium supplements for 6 months during pregnancy and 6 months after delivery. AMMA cannot recommend a dose. Take the tablets as your ANM or doctor advises, and ask them before stopping or changing them."
+  },
+  {
+    "id": "gestational_diabetes",
+    "topic": "Diabetes in Pregnancy",
+    "content": "WHO describes gestational diabetes as raised blood glucose that occurs during pregnancy. It increases the risk of complications in pregnancy and at delivery, and the later risk of type 2 diabetes. It is found through prenatal screening rather than through symptoms, so ask your ANM or doctor about the test. AMMA cannot interpret a sugar result."
+  },
+  {
+    "id": "preterm_birth",
+    "topic": "Premature Birth",
+    "content": "WHO defines preterm birth as a baby born alive before 37 completed weeks of pregnancy. Causes include carrying more than one baby, infections, diabetes and high blood pressure, but often no cause is found. Skin-to-skin (kangaroo) care right after birth and early breastfeeding help preterm babies. Labour pains or leaking before the 9th month need medical help immediately."
+  },
+  {
+    "id": "maternal_mental_health",
+    "topic": "Mental Health in Pregnancy and After Birth",
+    "content": "WHO says virtually all women can develop a mental disorder during pregnancy or in the first year after delivery, most often depression, and that these conditions are treatable. Extreme stress, violence and low social support raise the risk. Tell your ASHA, a doctor or someone you trust how you feel. If you have thoughts of harming yourself or your baby, get help immediately."
+  },
+  {
+    "id": "antenatal_care",
+    "topic": "Antenatal Care Check-ups",
+    "content": "The National Health Mission recommends at least four antenatal visits, with early registration and the first visit in the first three months. The package includes a physical and abdominal examination, hemoglobin and urine tests, screening for diabetes, HIV and syphilis, the Td vaccine, iron-folic acid and calcium, and counselling on nutrition and family planning."
+  },
+  {
+    "id": "who_antenatal_contacts",
+    "topic": "WHO Antenatal Contact Schedule",
+    "content": "WHO recommends eight antenatal contacts: the first in the first 12 weeks, then at 20, 26, 30, 34, 36, 38 and 40 weeks, with one ultrasound before 24 weeks. Your local health centre may follow a different schedule, so confirm your next visit with your ASHA or ANM."
+  },
+  {
+    "id": "birth_preparedness",
+    "topic": "Preparing for Birth",
+    "content": "The Safe Motherhood Booklet advises choosing to deliver in a health institution, arranging money and transport beforehand, and identifying a blood donor for emergencies. Carry your Mother and Child card to every visit and to the place of delivery. Stay in the facility for at least 48 hours after delivery, because most complications happen in that time."
+  },
+  {
+    "id": "postnatal_care",
+    "topic": "Postnatal Care Visits",
+    "content": "Under the National Health Mission, an ASHA makes six home visits after a delivery in a facility, on days 3, 7, 14, 21, 28 and 42. After a home delivery there are seven visits, with an extra one within 24 hours of birth. The visits help to find danger signs in the mother and baby early."
+  },
+  {
+    "id": "asha_assistance",
+    "topic": "Getting Help from an ASHA",
+    "content": "The National Health Mission describes the ASHA as the first contact for the health needs of women and children. She counsels on birth preparedness, safe delivery, breastfeeding, immunisation and contraception, helps women reach antenatal and postnatal check-ups, and makes referrals. AMMA cannot confirm which services are available in your area."
+  },
+  {
+    "id": "nutrition_wellbeing",
+    "topic": "Food During Pregnancy",
+    "content": "The Safe Motherhood Booklet advises one extra meal a day during pregnancy and a varied diet: milk and dairy foods, fresh seasonal fruit and vegetables, green leafy vegetables, cereals, whole grains, pulses and nuts, with egg, meat, chicken or fish for those who eat them. If you have a health condition, ask your ASHA or doctor which foods suit you."
+  },
+  {
+    "id": "rest_sleep",
+    "topic": "Rest and Sleep During Pregnancy",
+    "content": "The Safe Motherhood Booklet advises 8 hours of sleep at night and at least 2 hours of rest during the day, lying on the left side, and avoiding hard work such as lifting heavy weights. Share some tasks with others and do not overexert yourself."
+  },
+  {
+    "id": "physical_activity",
+    "topic": "Physical Activity in Pregnancy",
+    "content": "WHO says regular physical activity during and after pregnancy is linked to a lower risk of pre-eclampsia, gestational diabetes, excessive weight gain, delivery complications and postpartum depression. Ask your doctor or ANM which activity is safe for you, especially if your pregnancy is high-risk."
+  },
+  {
+    "id": "family_planning",
+    "topic": "Family Planning After Birth",
+    "content": "The Safe Motherhood Booklet recommends a gap of two to five years between pregnancies for the mother's health and the baby's care. Methods it lists include condoms, an intrauterine device (IUCD), injections, pills, and tubectomy or vasectomy when the family is complete. The right method and when to start depend on you, including whether you are breastfeeding, so ask your ANM or doctor."
+  },
+  {
+    "id": "breastfeeding",
+    "topic": "Breastfeeding",
+    "content": "WHO recommends starting breastfeeding within one hour of birth and giving only breast milk for the first 6 months, with no other food or liquid, not even water. Feed as often as the baby wants, day and night, and avoid bottles, teats and pacifiers. If feeding is difficult or painful, ask your ASHA or ANM for help."
+  },
+  {
+    "id": "complementary_feeding",
+    "topic": "Starting Solid Food for Baby",
+    "content": "WHO recommends starting complementary foods at 6 months in small amounts, while continuing to breastfeed up to 2 years or beyond. Give 2 to 3 meals a day at 6 to 8 months and 3 to 4 meals a day at 9 to 23 months, with 1 to 2 snacks as needed."
+  },
+  {
+    "id": "newborn_care",
+    "topic": "Newborn Care at Home",
+    "content": "The Safe Motherhood Booklet advises drying and wrapping the baby right after birth, keeping the baby warm with head and feet covered, giving a bath only after 48 hours, and burping after every feed. Keep the cord stump clean and dry and apply nothing on it. Do not give honey or gripe water: give only breast milk for the first six months."
+  },
+  {
+    "id": "uip_vaccination",
+    "topic": "Baby Vaccination Schedule",
+    "content": "The National Immunization Schedule lists BCG, oral polio and hepatitis B at birth; oral polio, pentavalent and rotavirus at 6, 10 and 14 weeks; injectable polio at 6 and 14 weeks; measles-rubella at 9 to 12 months; and boosters at 16 to 24 months. Some vaccines are given only in certain states or districts. This is not a personal schedule: check the baby's MCP card and confirm the next dose with your ASHA or ANM."
+  },
+  {
+    "id": "td_vaccine",
+    "topic": "Td (Tetanus) Vaccine in Pregnancy",
+    "content": "The National Immunization Schedule gives pregnant women Td-1 early in pregnancy and Td-2 four weeks later. One Td booster is given instead if two TT or Td doses were received in a pregnancy within the last 3 years. Ask your ANM which doses you need."
+  },
+  {
+    "id": "government_maternal_benefits",
+    "topic": "Government Maternal Health Benefits (JSSK)",
+    "content": "Janani Shishu Suraksha Karyakram (JSSK) gives pregnant women in government health facilities free delivery including C-section, free medicines, tests, blood and food during the stay, and free transport from home, between facilities on referral, and back home. Sick newborns and infants also get free treatment. Confirm local arrangements with your ASHA or health facility."
+  },
+  {
+    "id": "jsy_benefit",
+    "topic": "Janani Suraksha Yojana Cash Assistance",
+    "content": "Janani Suraksha Yojana (JSY) gives cash assistance for delivering in a health facility. In low-performing states all women delivering in government centres are eligible. In other states, which include Karnataka, it is for women from BPL, SC or ST households. The amount differs between rural and urban areas, so ask your ASHA what applies to you."
+  },
+  {
+    "id": "pmsma_benefit",
+    "topic": "Pradhan Mantri Surakshit Matritva Abhiyan",
+    "content": "PMSMA offers antenatal check-ups on the 9th of every month at government facilities for women in the second and third trimesters, including tests and iron-folic acid and calcium tablets. A red sticker on the Mother and Child Protection card marks a high-risk pregnancy that needs closer follow-up. Ask your ASHA which facility takes part."
+  }
+]

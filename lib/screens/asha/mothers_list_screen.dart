@@ -3,15 +3,26 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/mother_mapper.dart';
+import '../../models/mother_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 
-class MothersListScreen extends StatelessWidget {
-  const MothersListScreen({super.key});
+class MothersListScreen extends StatefulWidget {
+  /// The page a mother opens: her profile, a new health check or reminders.
+  final String opens;
+
+  const MothersListScreen({super.key, this.opens = '/mother-profile'});
+
+  @override
+  State<MothersListScreen> createState() => _MothersListScreenState();
+}
+
+class _MothersListScreenState extends State<MothersListScreen> {
+  final String? uid = AuthService().currentUser?.uid;
+  late final _mothers = FirestoreService().getMothersAssignedToAsha(uid!);
 
   @override
   Widget build(BuildContext context) {
-    final uid = AuthService().currentUser?.uid;
 
     return Theme(
       data: AppTheme.ashaTheme,
@@ -23,7 +34,11 @@ class MothersListScreen extends StatelessWidget {
           elevation: 0,
           iconTheme: const IconThemeData(color: AshaColors.ink),
           title: Text(
-            'My mothers',
+            switch (widget.opens) {
+              '/health-check' => 'Choose a mother to check',
+              '/mother-reminders' => 'Choose a mother',
+              _ => 'My mothers',
+            },
             style: GoogleFonts.inter(
                 fontWeight: FontWeight.w700, color: AshaColors.ink),
           ),
@@ -43,7 +58,7 @@ class MothersListScreen extends StatelessWidget {
                       style: GoogleFonts.inter(color: AshaColors.inkMuted)),
                 )
               : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                  stream: FirestoreService().getMothersAssignedToAsha(uid),
+                  stream: _mothers,
                   builder: (context, snapshot) {
                     if (snapshot.hasError) {
                       return Center(
@@ -62,12 +77,12 @@ class MothersListScreen extends StatelessWidget {
                       return const Center(child: CircularProgressIndicator());
                     }
 
-                    final docs = [...snapshot.data!.docs]..sort((a, b) =>
-                        (a.data()['name'] ?? '')
-                            .toString()
-                            .compareTo((b.data()['name'] ?? '').toString()));
+                    final mothers = snapshot.data!.docs
+                        .map((d) => MotherMapper.fromMap(d.data(), id: d.id))
+                        .toList()
+                      ..sort(MotherModel.byUrgency);
 
-                    if (docs.isEmpty) {
+                    if (mothers.isEmpty) {
                       return Center(
                         child: Padding(
                           padding: const EdgeInsets.all(24),
@@ -93,19 +108,16 @@ class MothersListScreen extends StatelessWidget {
 
                     return ListView.separated(
                       padding: const EdgeInsets.all(20),
-                      itemCount: docs.length,
+                      itemCount: mothers.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 10),
                       itemBuilder: (context, index) {
-                        final mother = MotherMapper.fromMap(
-                          docs[index].data(),
-                          id: docs[index].id,
-                        );
+                        final mother = mothers[index];
                         final risk = mother.riskLevel;
 
                         return InkWell(
                           onTap: () => Navigator.pushNamed(
                             context,
-                            '/mother-profile',
+                            widget.opens,
                             arguments: mother,
                           ),
                           borderRadius: BorderRadius.circular(12),

@@ -13,10 +13,16 @@ class _Dose {
   final String time; // HH:mm
   final String name;
   final String instructions;
-  const _Dose(this.id, this.time, this.name, this.instructions);
+  final bool isMedicine;
+  const _Dose(this.id, this.time, this.name, this.instructions,
+      {this.isMedicine = true});
+
+  /// A reminder moved to another time is due again.
+  String get key => '$id@$time';
 }
 
-/// Shows medicines an ASHA entered. It never suggests a medicine or dose.
+/// Shows today's reminders from the ASHA and from the mother herself. It never
+/// suggests a medicine or dose.
 /// demo = true shows SAMPLE doses (for the presentation, no login needed).
 class MyMedicinesSection extends StatefulWidget {
   final String motherId;
@@ -80,7 +86,7 @@ class _MyMedicinesSectionState extends State<MyMedicinesSection> {
       final snooze = _snoozed[d.id];
       final due = snooze != null
           ? !now.isBefore(snooze)
-          : (!_shown.contains(d.id) &&
+          : (!_shown.contains(d.key) &&
               !now.isBefore(s) &&
               now.isBefore(s.add(const Duration(minutes: 30))));
       if (due) {
@@ -92,10 +98,12 @@ class _MyMedicinesSectionState extends State<MyMedicinesSection> {
 
   Future<void> _show(_Dose d) async {
     _dialogOpen = true;
-    _shown.add(d.id);
+    _shown.add(d.key);
     _snoozed.remove(d.id);
     final who = widget.patientName.isEmpty ? '' : '${widget.patientName}, ';
-    final line = '${who}time for your medicine.';
+    final line = d.isMedicine
+        ? '${who}time for your medicine.'
+        : '${who}here is your reminder.';
     try {
       TtsService.instance.speak('$line ${d.name}.');
     } catch (_) {}
@@ -118,7 +126,7 @@ class _MyMedicinesSectionState extends State<MyMedicinesSection> {
             style: FilledButton.styleFrom(
                 backgroundColor: PatientPalette.navy),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Taken'),
+            child: Text(d.isMedicine ? 'Taken' : 'Done'),
           ),
         ],
       ),
@@ -146,7 +154,8 @@ class _MyMedicinesSectionState extends State<MyMedicinesSection> {
         final start = DateTime(s.year, s.month, s.day);
         final end = DateTime(e.year, e.month, e.day);
         if (m.active && !day.isBefore(start) && !day.isAfter(end)) {
-          out.add(_Dose(m.id, m.reminderTime, m.medicineName, m.instructions));
+          out.add(_Dose(m.id, m.reminderTime, m.medicineName, m.instructions,
+              isMedicine: m.isMedicine));
         }
       } catch (_) {}
     }
@@ -158,12 +167,12 @@ class _MyMedicinesSectionState extends State<MyMedicinesSection> {
   Widget build(BuildContext context) {
     if (widget.demo) return _cards(_latest);
     if (widget.motherId.isEmpty) {
-      return _note('No medicines to show');
+      return _note('No reminders to show');
     }
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: ReminderService().watchForMother(widget.motherId),
       builder: (context, snapshot) {
-        if (snapshot.hasError) return _note('Could not load medicines');
+        if (snapshot.hasError) return _note('Could not load reminders');
         _latest = _fromSnapshot(snapshot.data);
         return _cards(_latest);
       },
@@ -174,7 +183,7 @@ class _MyMedicinesSectionState extends State<MyMedicinesSection> {
       style: GoogleFonts.inter(color: PatientPalette.inkMuted, fontSize: 15));
 
   Widget _cards(List<_Dose> items) {
-    if (items.isEmpty) return _note('No medicines to take today');
+    if (items.isEmpty) return _note('Nothing to remember today');
     return Column(
       children: items.map((m) {
         final done = _taken.contains(m.id);
@@ -211,7 +220,8 @@ class _MyMedicinesSectionState extends State<MyMedicinesSection> {
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
                             color: PatientPalette.ink)),
-                    Text(m.instructions,
+                    if (m.instructions.isNotEmpty)
+                      Text(m.instructions,
                         style: GoogleFonts.inter(
                             fontSize: 14, color: PatientPalette.inkMuted)),
                   ],
@@ -220,7 +230,7 @@ class _MyMedicinesSectionState extends State<MyMedicinesSection> {
               ListenButton(
                   text: 'At ${m.time}: ${m.name}. ${m.instructions}'),
               IconButton(
-                tooltip: 'Taken',
+                tooltip: m.isMedicine ? 'Taken' : 'Done',
                 icon: Icon(
                     done ? Icons.check_circle : Icons.check_circle_outline,
                     color: PatientPalette.navy,

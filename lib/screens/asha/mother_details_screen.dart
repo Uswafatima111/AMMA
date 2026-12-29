@@ -1,10 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/date_text.dart';
+import '../../data/mother_mapper.dart';
 import '../../services/appointment_service.dart';
 import '../../services/alert_service.dart';
 import '../../services/health_record_service.dart';
 import '../../services/reminder_service.dart';
+import 'asha_check_ups_section.dart';
 import 'asha_medicine_reminders_section.dart';
 import 'asha_help_requests_section.dart';
 
@@ -49,8 +53,8 @@ class MotherDetailsScreen extends StatelessWidget {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.info_outline),
-                title: const Text('Status'),
-                subtitle: Text('${mother['status']}'),
+                title: const Text('Risk level'),
+                subtitle: Text(MotherMapper.riskFrom(mother['riskLevel']).label),
               ),
             ),
 
@@ -93,7 +97,9 @@ class MotherDetailsScreen extends StatelessWidget {
                   );
                 }
 
-                final records = snapshot.data?.docs ?? [];
+                final records = HealthRecordService.newestFirst(
+                  (snapshot.data?.docs ?? []).map((doc) => doc.data()),
+                );
 
                 if (records.isEmpty) {
                   return const Card(
@@ -105,17 +111,26 @@ class MotherDetailsScreen extends StatelessWidget {
                 }
 
                 return Column(
-                  children: records.map((record) {
-                    final data = record.data();
+                  children: records.map((data) {
+                    final date = data['recordedAt'] ?? data['date'];
+                    final symptoms = data['symptoms'];
+                    final notes = '${data['notes'] ?? ''}'.trim();
 
                     return Card(
                       child: ListTile(
                         leading: const Icon(Icons.health_and_safety),
                         title: Text('Blood Pressure: ${data['bloodPressure']}'),
                         subtitle: Text(
-                          'Weight: ${data['weight']} kg\n'
-                          'Hemoglobin: ${data['hemoglobin']} g/dL\n'
-                          'Notes: ${data['notes']}',
+                          [
+                            if (date is Timestamp) dateText(date.toDate()),
+                            if (data['riskLevel'] != null)
+                              MotherMapper.riskFrom(data['riskLevel']).label,
+                            'Weight: ${data['weight']} kg',
+                            'Hemoglobin: ${data['hemoglobin']} g/dL',
+                            if (symptoms is List && symptoms.isNotEmpty)
+                              'Symptoms: ${symptoms.join(', ')}',
+                            if (notes.isNotEmpty) 'Notes: $notes',
+                          ].join('\n'),
                         ),
                         isThreeLine: true,
                       ),
@@ -127,80 +142,17 @@ class MotherDetailsScreen extends StatelessWidget {
 
             const SizedBox(height: 28),
 
-            const Text(
-              'Appointments',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            AshaCheckUpsSection(
+              motherId: motherId,
+              appointmentService: AppointmentService(),
             ),
-
-            const SizedBox(height: 12),
-
-            StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: AppointmentService().getAppointments(motherId),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                if (snapshot.hasError) {
-                  return const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('Unable to load appointments.'),
-                    ),
-                  );
-                }
-
-                final appointments = snapshot.data?.docs ?? [];
-
-                if (appointments.isEmpty) {
-                  return const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('No appointments found.'),
-                    ),
-                  );
-                }
-
-                return Column(
-                  children: appointments.map((appointment) {
-                    final data = appointment.data();
-
-                    final date = data['date'] as Timestamp?;
-                    final appointmentDate = date?.toDate();
-
-                    final formattedDate = appointmentDate == null
-                        ? 'Date not available'
-                        : '${appointmentDate.day}/'
-                              '${appointmentDate.month}/'
-                              '${appointmentDate.year}';
-
-                    return Card(
-                      child: ListTile(
-                        leading: const Icon(Icons.calendar_month),
-                        title: Text(
-                          '${data['title'] ?? data['facilityName'] ?? 'Appointment'}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          'Doctor: ${data['doctorName']}\n'
-                          'Date: $formattedDate\n'
-                          'Status: ${data['status']}',
-                        ),
-                        isThreeLine: true,
-                      ),
-                    );
-                  }).toList(),
-                );
-              },
-            ),
-
-            const SizedBox(height: 20),
 
             const SizedBox(height: 28),
 
             AshaMedicineRemindersSection(
               motherId: mother['id'] as String,
               reminderService: ReminderService(),
+              patientUid: patientUid,
             ),
 
             const SizedBox(height: 20),

@@ -15,6 +15,17 @@ class MotherModel {
   final String assignedAshaId;
   final DateTime createdAt;
 
+  /// Score of her latest check, 0 to 100. 0 when it was never stored.
+  final int riskScore;
+
+  /// Code she links her own login with, and whether she has used it.
+  final String? linkCode;
+  bool get hasLogin => patientUid != null;
+  final String? patientUid;
+
+  /// Her latest readings. Registration counts as the first check.
+  final DateTime? lastCheckAt;
+
   const MotherModel({
     required this.id,
     required this.name,
@@ -29,5 +40,18 @@ class MotherModel {
     required this.riskLevel,
     required this.assignedAshaId,
     required this.createdAt,
+    this.riskScore = 0,
+    this.linkCode,
+    this.patientUid,
+    this.lastCheckAt,
   });
+
+  /// Most urgent first: risk level, then score, then name.
+  static int byUrgency(MotherModel a, MotherModel b) {
+    final level = b.riskLevel.index.compareTo(a.riskLevel.index);
+    if (level != 0) return level;
+    final score = b.riskScore.compareTo(a.riskScore);
+    if (score != 0) return score;
+    return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  }
 }

@@ -57,7 +57,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('No medicine reminders for this mother.'), findsOneWidget);
+    expect(find.text('No reminders for this mother.'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('reminder.create')));
     await tester.pumpAndSettle();
@@ -69,33 +69,15 @@ void main() {
       find.byKey(const ValueKey('reminder.form.instructions')),
       'Follow the care-team instructions',
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('reminder.form.start')),
-      '2030-03-01',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('reminder.form.end')),
-      '2030-03-14',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('reminder.form.time')),
-      '25:00',
-    );
     await tester.tap(find.byKey(const ValueKey('reminder.form.save')));
     await tester.pumpAndSettle();
-    expect(find.text('Enter a valid time in HH:mm format.'), findsOneWidget);
-    expect(
-      await firestore
-          .collection('medicine_reminders')
-          .get()
-          .then((snapshot) => snapshot.size),
-      0,
-    );
+    expect(find.text('Choose the last day.'), findsOneWidget);
+    expect((await firestore.collection('medicine_reminders').get()).size, 0);
 
-    await tester.enterText(
-      find.byKey(const ValueKey('reminder.form.time')),
-      '08:45',
-    );
+    await tester.tap(find.byKey(const ValueKey('reminder.form.end')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('reminder.form.save')));
     await tester.pumpAndSettle();
     final saved = await firestore.collection('medicine_reminders').get();
@@ -109,28 +91,18 @@ void main() {
       find.byKey(const ValueKey('reminder.form.instructions')),
       'Updated instructions from the ASHA',
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('reminder.form.start')),
-      '2030-03-02',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('reminder.form.end')),
-      '2030-03-18',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('reminder.form.time')),
-      '09:15',
-    );
     await tester.tap(find.byKey(const ValueKey('reminder.form.save')));
     await tester.pumpAndSettle();
     var updated =
         (await firestore.collection('medicine_reminders').doc(reminderId).get())
             .data()!;
     expect(updated['instructions'], 'Updated instructions from the ASHA');
-    expect(updated['reminderTime'], '09:15');
+    expect(updated['reminderTime'], '08:00');
+    expect(updated.containsKey('kind'), isFalse);
+    final today = DateTime.now();
     expect(
       (updated['endDate'] as Timestamp).toDate().toUtc(),
-      DateTime.utc(2030, 3, 18),
+      DateTime.utc(today.year, today.month, today.day + 30),
     );
     expect(updated['motherId'], 'mother-1');
     expect(updated['createdBy'], 'asha-1');

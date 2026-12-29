@@ -50,6 +50,52 @@ class RagRetriever {
     'checkup',
     'emergency',
     'sos',
+    'ambulance',
+    'labour',
+    'postpartum',
+    'postnatal',
+    'jaundice',
+    'preeclampsia',
+    'eclampsia',
+    'iron',
+    'ifa',
+    'calcium',
+    'supplement',
+    'diabetes',
+    'gdm',
+    'preterm',
+    'premature',
+    'depression',
+    'depressed',
+    'sad',
+    'anxiety',
+    'anxious',
+    'stress',
+    'food',
+    'diet',
+    'eat',
+    'eating',
+    'sleep',
+    'sleeping',
+    'rest',
+    'exercise',
+    'yoga',
+    'walking',
+    'contraception',
+    'contraceptive',
+    'condom',
+    'breastfeeding',
+    'breastfeed',
+    'colostrum',
+    'weaning',
+    'newborn',
+    'ultrasound',
+    'tetanus',
+    'td',
+    'tt',
+    'polio',
+    'bcg',
+    'jsy',
   };
 
   static const Set<String> _stopWords = {
@@ -127,7 +173,13 @@ class RagRetriever {
         .replaceAll(RegExp(r'\bvaccines\b'), 'vaccine')
         .replaceAll(RegExp(r'\bimmunisation\b'), 'immunization')
         .replaceAll(RegExp(r'\breports\b'), 'report')
-        .replaceAll(RegExp(r'\bbabies\b'), 'baby');
+        .replaceAll(RegExp(r'\bbabies\b'), 'baby')
+        .replaceAll(RegExp(r'\blabor\b'), 'labour')
+        .replaceAll(RegExp(r'\bvaccinations?\b'), 'vaccine')
+        .replaceAll(RegExp(r'\btablets\b'), 'tablet')
+        .replaceAll(RegExp(r'\bsupplements\b'), 'supplement')
+        .replaceAll(RegExp(r'\bfoods\b'), 'food')
+        .replaceAll(RegExp(r'\bpre eclampsia\b'), 'preeclampsia');
 
     return normalized;
   }
@@ -137,6 +189,26 @@ class RagRetriever {
         .split(' ')
         .where((word) => word.isNotEmpty && !_stopWords.contains(word))
         .toSet();
+  }
+
+  /// The entry with this id, or null when there is none.
+  static RagResult? byId(String id) {
+    for (final entry in MaternalKnowledge.entries) {
+      if (entry['id'] == id) {
+        return RagResult(
+          id: id,
+          topic: entry['topic'] as String,
+          content: entry['content'] as String,
+          source: entry['source'] as String,
+          score: 0,
+          category: entry['category'] as String,
+          sourceUrl: entry['sourceUrl'] as String?,
+          reviewStatus: entry['reviewStatus'] as String,
+          lastReviewed: entry['lastReviewed'] as String?,
+        );
+      }
+    }
+    return null;
   }
 
   List<RagResult> retrieve(String query, {int limit = 3}) {

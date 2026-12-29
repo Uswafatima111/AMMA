@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../ai/amma_ai_service.dart';
+import '../../ai/amma_model_client.dart';
 
 class AmmaChatScreen extends StatefulWidget {
   const AmmaChatScreen({super.key});
@@ -12,14 +13,16 @@ class AmmaChatScreen extends StatefulWidget {
 class _AmmaChatScreenState extends State<AmmaChatScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  final AmmaAiService _aiService = AmmaAiService();
+  final AmmaAiService _aiService = AmmaAiService(
+    model: AmmaModelClient.fromEnvironment(),
+  );
 
   final List<_ChatMessage> _messages = [
     const _ChatMessage(
       text:
-          'Hello! I am AMMA, your maternal-health '
-          'information assistant. You can ask me questions about '
-          'pregnancy health. I do not replace a healthcare professional.',
+          'Hello! I am AMMA, an AI assistant. Ask me anything, in English, '
+          'Hindi or Kannada. I can make mistakes and I do not replace your '
+          'ASHA or doctor.',
       isUser: false,
     ),
   ];
@@ -40,16 +43,23 @@ class _AmmaChatScreenState extends State<AmmaChatScreen> {
       return;
     }
 
+    // The greeting is not part of the conversation.
+    final history = [
+      for (final message in _messages.skip(1))
+        (isUser: message.isUser, text: message.text),
+    ];
+
     setState(() {
       _messages.add(_ChatMessage(text: question, isUser: true));
       _messageController.clear();
       _isSending = true;
     });
+    _scrollToBottom();
 
     // Allow the user's message to render before processing.
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
-    final response = _aiService.ask(question);
+    final response = await _aiService.answer(question, history: history);
 
     if (!mounted) return;
 
@@ -88,7 +98,10 @@ class _AmmaChatScreenState extends State<AmmaChatScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('AMMA Assistant'),
-            Text('Maternal-health information', style: TextStyle(fontSize: 12)),
+            Text(
+              'AI answers. Questions go to a Cloudflare AI server.',
+              style: TextStyle(fontSize: 12),
+            ),
           ],
         ),
       ),
@@ -129,12 +142,14 @@ class _AmmaChatScreenState extends State<AmmaChatScreen> {
                   Expanded(
                     child: TextField(
                       controller: _messageController,
+                      maxLength: 500, // The server accepts no more.
                       minLines: 1,
                       maxLines: 4,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _sendMessage(),
                       decoration: const InputDecoration(
-                        hintText: 'Ask a pregnancy health question...',
+                        hintText: 'Ask AMMA anything...',
+                        counterText: '',
                         border: OutlineInputBorder(),
                       ),
                     ),

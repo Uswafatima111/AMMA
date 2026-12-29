@@ -62,6 +62,32 @@ class AuthService {
     }
   }
 
+  /// Creates a patient login. ASHA logins are created by an administrator,
+  /// because an ASHA can read health records.
+  Future<void> signUpPatient({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final credential = await _auth.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+    final user = credential.user!;
+    try {
+      await _firestore.collection('users').doc(user.uid).set({
+        'id': user.uid,
+        'role': 'patient',
+        'name': name.trim(),
+        'email': email.trim(),
+      });
+    } catch (_) {
+      // A login without a profile cannot be used, so let her try again.
+      await user.delete();
+      rethrow;
+    }
+  }
+
   /// Currently authenticated Firebase user.
   User? get currentUser => _auth.currentUser;
 

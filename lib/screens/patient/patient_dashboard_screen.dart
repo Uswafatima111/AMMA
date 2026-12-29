@@ -1,32 +1,55 @@
+import 'dart:async';
+
 import '../../widgets/my_medicines_section.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_theme.dart' show RiskColors;
 import '../../core/theme/patient_palette.dart';
+import '../../core/utils/contact_launcher.dart';
+import '../../core/utils/date_text.dart';
 import '../../core/utils/pregnancy_utils.dart';
+import '../../models/education_video.dart';
 import '../../widgets/video_slot.dart';
 import '../../widgets/dev_switch_button.dart';
 import '../../widgets/listen_button.dart'; // NEW
+import '../../widgets/reminder_editor_dialog.dart';
+import '../../services/appointment_service.dart';
 import '../../services/asha_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
+import '../../services/reminder_service.dart';
 import '../emergency/emergency_screen.dart';
 import 'patient_dashboard.dart';
+import 'patient_local_reminder_controls.dart';
+import 'patient_reminders_screen.dart';
+
+class _CheckUp {
+  final DateTime date;
+  final String doctor;
+  final String place;
+  const _CheckUp({required this.date, this.doctor = '', this.place = ''});
+
+  String get details =>
+      [doctor, place].where((part) => part.isNotEmpty).join(' • ');
+
+  String get spoken => [
+        'Your next check-up is ${daysAwayText(date)}, at ${clockText(date)}',
+        if (doctor.isNotEmpty) 'with $doctor',
+        if (place.isNotEmpty) 'at $place',
+      ].join(', ');
+}
 
 /// What the dashboard shows. Null fields are hidden or reported as missing.
 class _PatientData {
   final int? weeks;
+  final String? uid;
   final String? motherId;
   final String name;
   final String? ashaPhone;
-  const _PatientData({this.weeks, this.motherId, this.name = '', this.ashaPhone});
-}
-
-class _VideoEntry {
-  final String title;
-  final String? url;
-  const _VideoEntry(this.title, [this.url]);
+  final _CheckUp? checkUp;
+  const _PatientData(
+      {this.weeks, this.uid, this.motherId, this.name = '', this.ashaPhone, this.checkUp});
 }
 
 class PatientDashboardScreen extends StatefulWidget {
@@ -45,63 +68,121 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
   static const int _sampleAppointmentInDays = 9;
 
   late final bool _preview;
-  late final Future<_PatientData> _data;
+  _PatientData? _data;
+  bool _loadFailed = false;
+  Map<String, dynamic>? _mother;
+  _CheckUp? _checkUp;
+  String? _ashaPhone;
+  StreamSubscription<Map<String, dynamic>?>? _motherSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _checkUpSub;
 
   @override
   void initState() {
     super.initState();
     final uid = AuthService().currentUser?.uid;
     _preview = uid == null;
-    _data = uid == null
-        ? Future.value(const _PatientData(
-            weeks: _sampleWeeks, name: 'Lakshmi', ashaPhone: _samplePhone))
-        : _load(uid);
+    if (uid == null) {
+      _data = _PatientData(
+        weeks: _sampleWeeks,
+        name: 'Lakshmi',
+        ashaPhone: _samplePhone,
+        checkUp: _CheckUp(
+          date: DateTime.now()
+              .add(const Duration(days: _sampleAppointmentInDays)),
+          doctor: _sampleDoctor,
+          place: _sampleClinic,
+        ),
+      );
+    } else {
+      _follow(uid);
+    }
   }
 
-  Future<_PatientData> _load(String uid) async {
-    final mother = await FirestoreService().getMotherForPatient(uid);
-    String? phone;
+  @override
+  void dispose() {
+    _motherSub?.cancel();
+    _checkUpSub?.cancel();
+    super.dispose();
+  }
+
+  /// Follows her record and check-ups, so whatever her ASHA saves appears here
+  /// without reopening the app.
+  void _follow(String uid) {
+    _motherSub?.cancel();
+    _motherSub = FirestoreService().watchMotherForPatient(uid).listen((mother) {
+      final motherId = mother?['id'] as String?;
+      if (motherId != _mother?['id']) {
+        _checkUp = null;
+        _checkUpSub?.cancel();
+        _checkUpSub = motherId == null ? null : _followCheckUps(uid, motherId);
+        if (motherId != null) _loadAshaPhone(uid);
+      }
+      _mother = mother;
+      _loadFailed = false;
+      _show(uid);
+    }, onError: (Object _) {
+      // The emergency strip and chat must still be usable.
+      _loadFailed = _mother == null;
+      _show(uid);
+    });
+  }
+
+  StreamSubscription<List<Map<String, dynamic>>> _followCheckUps(
+    String uid,
+    String motherId,
+  ) =>
+      AppointmentService()
+          .watchUpcomingAppointmentsForMother(motherId)
+          .listen((rows) {
+        final row = rows.firstOrNull;
+        _checkUp = row == null
+            ? null
+            : _CheckUp(
+                date: (row['date'] as Timestamp).toDate(),
+                doctor: '${row['doctorName'] ?? ''}'.trim(),
+                place: '${row['facilityName'] ?? row['title'] ?? ''}'.trim(),
+              );
+        _show(uid);
+      }, onError: (Object _) {
+        // The card is hidden when check-ups cannot be read.
+      });
+
+  Future<void> _loadAshaPhone(String uid) async {
     try {
       final contact = await AshaService().getAshaContact();
       final value = contact?['phone']?.toString().trim() ?? '';
-      if (value.isNotEmpty) phone = value;
+      if (value.isEmpty) return;
+      _ashaPhone = value;
+      _show(uid);
     } catch (_) {
       // The ASHA button is hidden when the contact cannot be read.
     }
-    return _PatientData(
-      weeks: (mother?['gestationalWeeks'] as num?)?.toInt(),
-      motherId: mother?['id'] as String?,
-      name: mother?['name']?.toString() ?? '',
-      ashaPhone: phone,
-    );
   }
 
-  // Video titles are placeholders. Add a url when a video is ready.
-  static const List<_VideoEntry> _duringPregnancy = [
-    _VideoEntry('Eating well'),
-    _VideoEntry('Iron tablets'),
-    _VideoEntry('Rest and sleep'),
-    _VideoEntry('Warning signs: go to hospital'),
-  ];
-  static const List<_VideoEntry> _afterDelivery = [
-    _VideoEntry('Feeding your baby'),
-    _VideoEntry('Caring for yourself'),
-  ];
+  void _show(String uid) {
+    if (!mounted) return;
+    final mother = _mother;
+    setState(() {
+      _data = _PatientData(
+        weeks: ((mother?['gestationalWeeks'] ?? mother?['pregnancyWeek'])
+                as num?)
+            ?.toInt(),
+        uid: uid,
+        motherId: mother?['id'] as String?,
+        name: mother?['name']?.toString() ?? '',
+        ashaPhone: _ashaPhone,
+        checkUp: _checkUp,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<_PatientData>(
-      future: _data,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        // On a load error the emergency strip and chat must still be usable.
-        return _content(context, snapshot.data ?? const _PatientData());
-      },
-    );
+    final data = _data;
+    if (data == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    return _content(context, data);
   }
 
   Widget _content(BuildContext context, _PatientData data) {
@@ -140,16 +221,16 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
             _HeroHeader(
               weeks: weeks,
               ashaPhone: data.ashaPhone,
-              doctorName: _sampleDoctor,
-              clinicName: _sampleClinic,
-              appointmentInDays: _preview ? _sampleAppointmentInDays : null,
+              checkUp: data.checkUp,
             )
           else
-            const SafeArea(
+            SafeArea(
               bottom: false,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(20, 20, 20, 0),
-                child: Text('Your pregnancy record could not be shown.'),
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                child: _loadFailed || data.motherId != null
+                    ? const Text('Your pregnancy record could not be shown.')
+                    : _EnterCodeCard(onLinked: () => _follow(data.uid!)),
               ),
             ),
           if (weeks != null && PregnancyUtils.isNearTerm(weeks))
@@ -165,7 +246,8 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
                     onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => const EmergencyScreen(),
+                        builder: (_) =>
+                            EmergencyScreen(patientName: data.name),
                       ),
                     ),
                     icon: const Icon(Icons.emergency),
@@ -181,6 +263,16 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
                     icon: const Icon(Icons.folder_open),
                     label: const Text('My records, reminders and requests'),
                   ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await AuthService().signOut();
+                      if (!context.mounted) return;
+                      Navigator.pushNamedAndRemoveUntil(
+                          context, '/login', (route) => false);
+                    },
+                    icon: const Icon(Icons.logout),
+                    label: const Text('Log out'),
+                  ),
                 ],
               ),
             ),
@@ -190,14 +282,60 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const _SectionTitle('Free food, check-ups and delivery'),
-                const _SectionTitle('My medicines'),
+                const _SectionTitle('My medicines and reminders'),
                 MyMedicinesSection(
                   motherId: data.motherId ?? '',
                   patientName: data.name,
                   demo: _preview,
                 ),
-                const VideoSlot(title: 'What the government gives you'),
+                if (data.uid != null && data.motherId != null) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: () => showReminderEditor(
+                            context,
+                            service: ReminderService(),
+                            motherId: data.motherId!,
+                            forMother: true,
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: PatientPalette.navy,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(0, 48),
+                          ),
+                          icon: const Icon(Icons.add_alarm),
+                          label: const Text('Add reminder'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => PatientRemindersScreen(
+                                motherId: data.motherId!,
+                                patientUid: data.uid!,
+                              ),
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: PatientPalette.navy,
+                            minimumSize: const Size(0, 48),
+                          ),
+                          icon: const Icon(Icons.edit),
+                          label: const Text('Change'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  PatientLocalReminderControls(
+                    patientUid: data.uid!,
+                    motherId: data.motherId!,
+                  ),
+                ],
+                const _SectionTitle('Free food, check-ups and delivery'),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
@@ -213,19 +351,11 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
                   ),
                 ),
                 const _SectionTitle('During pregnancy'),
-                ..._duringPregnancy.map(
-                  (v) => Padding(
+                for (final video in EducationVideo.all)
+                  Padding(
                     padding: const EdgeInsets.only(bottom: 14),
-                    child: VideoSlot(title: v.title, videoUrl: v.url),
+                    child: VideoSlot(video: video),
                   ),
-                ),
-                const _SectionTitle('After delivery'),
-                ..._afterDelivery.map(
-                  (v) => Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: VideoSlot(title: v.title, videoUrl: v.url),
-                  ),
-                ),
               ],
             ),
           ),
@@ -235,36 +365,94 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
   }
 }
 
-Future<void> _dial(BuildContext context, String number) async {
-  try {
-    final ok = await launchUrl(Uri(scheme: 'tel', path: number));
-    if (!ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open the phone')),
-      );
-    }
-  } catch (_) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open the phone')),
-      );
-    }
+/// Links a new login to the record her ASHA registered.
+class _EnterCodeCard extends StatefulWidget {
+  final VoidCallback onLinked;
+  const _EnterCodeCard({required this.onLinked});
+
+  @override
+  State<_EnterCodeCard> createState() => _EnterCodeCardState();
+}
+
+class _EnterCodeCardState extends State<_EnterCodeCard> {
+  final _code = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
   }
+
+  Future<void> _link() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    String? error;
+    try {
+      await FirestoreService()
+          .linkPatientWithCode(_code.text)
+          .timeout(const Duration(seconds: 15));
+    } on ArgumentError catch (e) {
+      error = '${e.message}';
+    } catch (_) {
+      error = 'Could not check the code. Check your internet and try again.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
+    if (error == null) widget.onLinked();
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'See your pregnancy record',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              const Text('Ask your ASHA for your code and type it here.'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _code,
+                textCapitalization: TextCapitalization.characters,
+                autocorrect: false,
+                onSubmitted: (_) => _busy ? null : _link(),
+                decoration: InputDecoration(
+                  hintText: 'Code from your ASHA',
+                  errorText: _error,
+                  errorMaxLines: 3,
+                ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _busy ? null : _link,
+                child: Text(_busy ? 'Please wait' : 'Show my record'),
+              ),
+            ],
+          ),
+        ),
+      );
 }
 
 class _HeroHeader extends StatelessWidget {
   final int weeks;
   final String? ashaPhone;
-  final String doctorName;
-  final String clinicName;
-  final int? appointmentInDays;
+  final _CheckUp? checkUp;
 
   const _HeroHeader({
     required this.weeks,
     this.ashaPhone,
-    required this.doctorName,
-    required this.clinicName,
-    this.appointmentInDays,
+    this.checkUp,
   });
 
   @override
@@ -274,7 +462,7 @@ class _HeroHeader extends StatelessWidget {
     final trimester = PregnancyUtils.trimesterOf(weeks);
     final ordinal = const ['1st', '2nd', '3rd'][trimester - 1];
     final phone = ashaPhone;
-    final inDays = appointmentInDays;
+    final next = checkUp;
 
     return Container(
       decoration: const BoxDecoration(
@@ -306,7 +494,7 @@ class _HeroHeader extends StatelessWidget {
                   const Spacer(),
                   if (phone != null)
                   InkWell(
-                    onTap: () => _dial(context, phone),
+                    onTap: () => dialNumber(context, phone),
                     borderRadius: BorderRadius.circular(24),
                     child: Container(
                       height: 48,
@@ -420,7 +608,7 @@ class _HeroHeader extends StatelessWidget {
               const SizedBox(height: 20),
 
               // Next appointment
-              if (inDays != null)
+              if (next != null)
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -439,7 +627,7 @@ class _HeroHeader extends StatelessWidget {
                       child: Column(
                         children: [
                           Text(
-                            '${DateTime.now().add(Duration(days: inDays)).day}',
+                            '${next.date.day}',
                             style: GoogleFonts.lora(
                               color: PatientPalette.navy,
                               fontSize: 30,
@@ -449,8 +637,7 @@ class _HeroHeader extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            PregnancyUtils.monthName(DateTime.now()
-                                .add(Duration(days: inDays)))
+                            PregnancyUtils.monthName(next.date)
                                 .toUpperCase(),
                             style: GoogleFonts.inter(
                               color: PatientPalette.navy,
@@ -475,7 +662,7 @@ class _HeroHeader extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            'in $inDays days',
+                            '${daysAwayText(next.date)}, ${clockText(next.date)}',
                             style: GoogleFonts.lora(
                               color: PatientPalette.ink,
                               fontSize: 21,
@@ -484,7 +671,7 @@ class _HeroHeader extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '$doctorName • $clinicName',
+                            next.details,
                             style: GoogleFonts.inter(
                               color: PatientPalette.inkMuted,
                               fontSize: 13,
@@ -495,8 +682,7 @@ class _HeroHeader extends StatelessWidget {
                     ),
                     // NEW: reads out the next check-up
                     ListenButton(
-                      text:
-                          'Your next check-up is in $inDays days, with $doctorName at $clinicName.',
+                      text: next.spoken,
                     ),
                   ],
                 ),
@@ -641,7 +827,7 @@ class _EmergencyStrip extends StatelessWidget {
             text: 'Emergency? Press the red button to call 108.',
           ),
           InkWell(
-            onTap: () => _dial(context, '108'),
+            onTap: () => dialNumber(context, emergencyNumber),
             borderRadius: BorderRadius.circular(14),
             child: Container(
               height: 52,

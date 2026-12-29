@@ -24,14 +24,15 @@ class HealthService {
     );
   }
 
-  Future<RiskResult> submitHealthCheck({
+  /// The result is ready at once; [saved] finishes when the server has it.
+  ({RiskResult result, Future<String> saved}) submitHealthCheck({
     required String motherId,
     required int gestationalWeeks,
     required String bloodPressure,
     required double weight,
     required double hemoglobin,
     required List<String> symptoms,
-  }) async {
+  }) {
     final result = assess(
       pregnancyWeek: gestationalWeeks,
       bloodPressure: bloodPressure,
@@ -40,22 +41,15 @@ class HealthService {
       symptoms: symptoms,
     );
 
-    await _records.addHealthRecord(
+    final saved = _records.addHealthRecord(
       motherId: motherId,
       bloodPressure: bloodPressure,
       weight: weight,
       hemoglobin: hemoglobin,
       symptoms: symptoms,
-      riskLevel: result.riskLevel.name,
-      matchedRules: result.matchedRules,
-      explanation: result.explanation,
-      recommendation: result.recommendation,
-      ruleVersion: result.ruleVersion,
+      risk: result,
     );
 
-    // TODO: BACKEND INTEGRATION REQUIRED FROM USWA
-    // updateMotherRiskLevel(motherId, riskLevel) on the mothers collection.
-
-    return result;
+    return (result: result, saved: saved);
   }
 }

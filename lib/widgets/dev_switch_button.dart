@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 
+import '../core/routes/app_routes.dart';
+
 /// DEV ONLY: jumps to another dashboard with one tap.
 /// Renders nothing in release builds.
 class DevSwitchButton extends StatelessWidget {
@@ -23,7 +25,11 @@ class DevSwitchButton extends StatelessWidget {
         tooltip: label,
         backgroundColor: Colors.grey.shade300,
         foregroundColor: Colors.black87,
-        onPressed: () => Navigator.pushReplacementNamed(context, targetRoute),
+        onPressed: () => Navigator.pushReplacementNamed(
+          context,
+          targetRoute,
+          arguments: AppRoutes.preview,
+        ),
         child: const Icon(Icons.swap_horiz),
       ),
     );

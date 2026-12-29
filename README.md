@@ -9,6 +9,8 @@ For patients and ASHA workers.
 - Mother registration and health checks
 - Rule-based risk assessment (`lib/screens/ai/risk_engine.dart`)
 - AMMA assistant that answers from a built-in knowledge base (`lib/ai/`)
+- Optional AI answers grounded in that knowledge base, through a free
+  Cloudflare Worker (`ai-worker/`, see its README)
 - Appointments, medicine reminders, help requests and referrals
 - Listen (text-to-speech) buttons
 - Government benefit information

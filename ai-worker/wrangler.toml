@@ -1,0 +1,17 @@
+name = "amma-ai"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "amma-maternal-health"
+MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+
+# Workers AI binding: there is no API key to store or leak.
+[ai]
+binding = "AI"
+
+# Stops one account from using up the free daily allowance.
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 6, period = 60 }
