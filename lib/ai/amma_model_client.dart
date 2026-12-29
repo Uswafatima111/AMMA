@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
-enum AmmaModelStatus { answered, unsure, urgent }
+enum AmmaModelStatus { answered, urgent }
+
+/// An earlier message of the conversation.
+typedef AmmaTurn = ({bool isUser, String text});
 
 class AmmaModelReply {
   final AmmaModelStatus status;
@@ -50,15 +53,18 @@ class AmmaModelClient {
 
   /// Returns null when the model cannot be used (signed out, offline, daily
   /// limit reached, bad response), so the caller can fall back.
-  Future<AmmaModelReply?> ask(String question) async {
+  Future<AmmaModelReply?> ask(
+    String question, {
+    List<AmmaTurn> history = const [],
+  }) async {
     try {
-      return await _ask(question).timeout(_timeout);
+      return await _ask(question, history).timeout(_timeout);
     } catch (_) {
       return null;
     }
   }
 
-  Future<AmmaModelReply?> _ask(String question) async {
+  Future<AmmaModelReply?> _ask(String question, List<AmmaTurn> history) async {
     final token = await _idToken();
     if (token == null) return null;
     final response = await _http.post(
@@ -67,7 +73,13 @@ class AmmaModelClient {
         'Authorization': 'Bearer $token',
         'Content-Type': 'application/json; charset=utf-8',
       },
-      body: jsonEncode({'question': question}),
+      body: jsonEncode({
+        'question': question,
+        'history': [
+          for (final turn in history)
+            {'role': turn.isUser ? 'user' : 'assistant', 'content': turn.text},
+        ],
+      }),
     );
     if (response.statusCode != 200) return null;
 

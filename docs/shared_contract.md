@@ -13,6 +13,8 @@ Frontend branch: `frontend-munazza`
 - `appointments`
 - `medicine_reminders`
 - `alerts`
+- `emergency_requests`
+- `link_codes`
 
 ## 2. Mother document
 
@@ -37,6 +39,14 @@ Proposed additional fields:
 - `patientUid`: optional Firebase Auth UID linked to the mother
 - `expectedDeliveryDate`: optional Firestore Timestamp
 - `status`: optional legacy field pending migration
+- `riskScore`: integer 0 to 100 from the last health check
+- `lastCheckAt`: time of the last health check
+- `updatedAt`: time of the last change by the ASHA
+- `linkCode`: 8-character login code the ASHA gives to the mother
+
+Saving a health check writes the new `health_records` document and the
+mother's latest readings, `riskLevel` and `riskScore` in one batch. The ASHA
+dashboard ranks mothers by `riskLevel`, then `riskScore`, then name.
 
 The mother document ID is the stable mother ID, not necessarily the patient's
 Firebase Auth UID.
@@ -58,6 +68,7 @@ Contract fields:
 - `explanation`
 - `recommendation`
 - `ruleVersion`
+- `riskScore`
 
 Legacy documents may contain `userId` and `recordedAt`. Do not delete or rename
 these fields until a compatibility and migration plan is approved.
@@ -224,6 +235,19 @@ by the legacy lookup rule.
 Roles:
 - `asha`
 - `patient`
+
+### Linking a patient login
+
+Collection/document: `link_codes/{code}` with `motherId`, `createdBy` and
+`createdAt`. The assigned ASHA creates it. A signed-in patient may read one
+code she already knows, but nobody can list codes.
+
+The patient signs up, enters the code, and one batch sets `patientUid` and
+`userId` on the mother and `assignedMotherId` and `linkCode` on her own
+profile. The rules refuse it if the code is wrong, if the mother already has a
+login, or if only one of the two documents changes.
+
+ASHA logins are created by an administrator, never by sign-up.
 
 ## 8. Service interface plan
 

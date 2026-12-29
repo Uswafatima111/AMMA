@@ -1,6 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/date_text.dart';
+import '../../data/mother_mapper.dart';
 import '../../services/appointment_service.dart';
 import '../../services/alert_service.dart';
 import '../../services/health_record_service.dart';
@@ -50,8 +53,8 @@ class MotherDetailsScreen extends StatelessWidget {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.info_outline),
-                title: const Text('Status'),
-                subtitle: Text('${mother['status']}'),
+                title: const Text('Risk level'),
+                subtitle: Text(MotherMapper.riskFrom(mother['riskLevel']).label),
               ),
             ),
 
@@ -94,7 +97,9 @@ class MotherDetailsScreen extends StatelessWidget {
                   );
                 }
 
-                final records = snapshot.data?.docs ?? [];
+                final records = HealthRecordService.newestFirst(
+                  (snapshot.data?.docs ?? []).map((doc) => doc.data()),
+                );
 
                 if (records.isEmpty) {
                   return const Card(
@@ -106,17 +111,26 @@ class MotherDetailsScreen extends StatelessWidget {
                 }
 
                 return Column(
-                  children: records.map((record) {
-                    final data = record.data();
+                  children: records.map((data) {
+                    final date = data['recordedAt'] ?? data['date'];
+                    final symptoms = data['symptoms'];
+                    final notes = '${data['notes'] ?? ''}'.trim();
 
                     return Card(
                       child: ListTile(
                         leading: const Icon(Icons.health_and_safety),
                         title: Text('Blood Pressure: ${data['bloodPressure']}'),
                         subtitle: Text(
-                          'Weight: ${data['weight']} kg\n'
-                          'Hemoglobin: ${data['hemoglobin']} g/dL\n'
-                          'Notes: ${data['notes']}',
+                          [
+                            if (date is Timestamp) dateText(date.toDate()),
+                            if (data['riskLevel'] != null)
+                              MotherMapper.riskFrom(data['riskLevel']).label,
+                            'Weight: ${data['weight']} kg',
+                            'Hemoglobin: ${data['hemoglobin']} g/dL',
+                            if (symptoms is List && symptoms.isNotEmpty)
+                              'Symptoms: ${symptoms.join(', ')}',
+                            if (notes.isNotEmpty) 'Notes: $notes',
+                          ].join('\n'),
                         ),
                         isThreeLine: true,
                       ),

@@ -132,7 +132,10 @@ class PatientDashboard extends StatelessWidget {
                   child: ElevatedButton.icon(
                     onPressed: () {
                       final pregnancyWeek =
-                          (mother['pregnancyWeek'] as num?)?.toInt() ?? 0;
+                          ((mother['gestationalWeeks'] ?? mother['pregnancyWeek'])
+                                  as num?)
+                              ?.toInt() ??
+                          0;
                       Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -192,7 +195,9 @@ class PatientDashboard extends StatelessWidget {
                   child: ListTile(
                     leading: const Icon(Icons.pregnant_woman),
                     title: const Text('Pregnancy Week'),
-                    subtitle: Text('Week ${mother['pregnancyWeek']}'),
+                    subtitle: Text(
+                      'Week ${mother['gestationalWeeks'] ?? mother['pregnancyWeek']}',
+                    ),
                   ),
                 ),
 
@@ -200,7 +205,7 @@ class PatientDashboard extends StatelessWidget {
                   child: ListTile(
                     leading: const Icon(Icons.info_outline),
                     title: const Text('Status'),
-                    subtitle: Text('${mother['status']}'),
+                    subtitle: Text('${mother['status'] ?? 'Registered'}'),
                   ),
                 ),
 
@@ -235,7 +240,9 @@ class PatientDashboard extends StatelessWidget {
                       );
                     }
 
-                    final records = snapshot.data?.docs ?? [];
+                    final records = HealthRecordService.newestFirst(
+                      (snapshot.data?.docs ?? []).map((doc) => doc.data()),
+                    );
 
                     if (records.isEmpty) {
                       return const Card(
@@ -247,8 +254,8 @@ class PatientDashboard extends StatelessWidget {
                     }
 
                     return Column(
-                      children: records.map((record) {
-                        final data = record.data();
+                      children: records.map((data) {
+                        final date = data['recordedAt'] ?? data['date'];
 
                         return Card(
                           child: ListTile(
@@ -261,7 +268,7 @@ class PatientDashboard extends StatelessWidget {
                               'Weight: ${data['weight']} kg\n'
                               'Hemoglobin: '
                               '${data['hemoglobin']} g/dL\n'
-                              'Notes: ${data['notes']}',
+                              '${date is Timestamp ? dateText(date.toDate()) : 'Just now'}',
                             ),
                             isThreeLine: true,
                           ),

@@ -4,6 +4,11 @@ import 'rag_service.dart';
 
 enum AmmaIntent { emergency, maternalHealthQuestion, unsupported }
 
+/// Shown before answers from the built-in knowledge base.
+const aiNotReached =
+    'I could not reach the AMMA AI just now. Check your internet and that you '
+    'are logged in. Here is what is saved in the app:\n\n';
+
 class AmmaAiResponse {
   final String answer;
   final AmmaIntent intent;
@@ -28,33 +33,51 @@ class AmmaAiService {
     : _ragService = ragService ?? RagService(),
       _model = model;
 
-  /// Answers with the AI model when one is configured, and from the built-in
-  /// knowledge base otherwise. Emergencies and personal health questions are
-  /// handled on the device first and are never sent to the model.
-  Future<AmmaAiResponse> answer(String question) async {
-    final handled = _handleBeforeAnswering(question);
-    if (handled != null) return handled;
-
-    final reply = await _model?.ask(question);
-    if (reply == null) return ask(question);
-
-    switch (reply.status) {
-      case AmmaModelStatus.urgent:
-        return _emergency;
-      case AmmaModelStatus.unsure:
-        return _unsure;
-      case AmmaModelStatus.answered:
-        final sources = reply.sourceIds
-            .map(RagRetriever.byId)
-            .whereType<RagResult>()
-            .toList();
-        if (reply.answer.isEmpty ||
-            sources.isEmpty ||
-            sources.length != reply.sourceIds.length) {
-          return _unsure;
-        }
-        return _grounded(reply.answer, sources);
+  /// Answers with the AI model, in its own words. Clear emergencies are caught
+  /// on the phone first, so they never wait for the internet. Without the model
+  /// the built-in knowledge base answers, and the reply says so.
+  Future<AmmaAiResponse> answer(
+    String question, {
+    List<AmmaTurn> history = const [],
+  }) async {
+    if (question.trim().isEmpty ||
+        _containsEmergencyIntent(question.toLowerCase().trim())) {
+      return ask(question);
     }
+
+    final reply = await _model?.ask(question, history: history);
+    if (reply == null) {
+      final saved = ask(question);
+      return AmmaAiResponse(
+        answer: '$aiNotReached${saved.answer}',
+        intent: saved.intent,
+        requiresUrgentCare: saved.requiresUrgentCare,
+        isGrounded: saved.isGrounded,
+        sources: saved.sources,
+      );
+    }
+    if (reply.status == AmmaModelStatus.urgent) {
+      return AmmaAiResponse(
+        answer: reply.answer.isEmpty
+            ? _emergency.answer
+            : '${reply.answer}\n\nAMMA does not call an ambulance for you.',
+        intent: AmmaIntent.emergency,
+        requiresUrgentCare: true,
+        isGrounded: false,
+        sources: const [],
+      );
+    }
+    final sources = reply.sourceIds
+        .map(RagRetriever.byId)
+        .whereType<RagResult>()
+        .toList();
+    return AmmaAiResponse(
+      answer: reply.answer,
+      intent: AmmaIntent.maternalHealthQuestion,
+      requiresUrgentCare: false,
+      isGrounded: sources.isNotEmpty,
+      sources: sources.map(_sourceLine).toList(),
+    );
   }
 
   /// Answers from the built-in knowledge base only.
@@ -140,12 +163,14 @@ class AmmaAiService {
     return null;
   }
 
+  static String _sourceLine(RagResult source) {
+    final review = source.reviewStatus.replaceAll('_', ' ');
+    final url = source.sourceUrl == null ? '' : ' | ${source.sourceUrl}';
+    return '${source.topic} | ${source.source} [$review]$url';
+  }
+
   AmmaAiResponse _grounded(String answer, List<RagResult> entries) {
-    final sources = entries.map((source) {
-      final review = source.reviewStatus.replaceAll('_', ' ');
-      final url = source.sourceUrl == null ? '' : ' | ${source.sourceUrl}';
-      return '${source.topic} | ${source.source} [$review]$url';
-    }).toList();
+    final sources = entries.map(_sourceLine).toList();
 
     return AmmaAiResponse(
       answer:

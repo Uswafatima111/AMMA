@@ -1,24 +1,50 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/constants/app_enums.dart';
+import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/mother_mapper.dart';
 import '../../models/mother_model.dart';
+import '../../services/asha_service.dart';
 import '../../services/auth_service.dart';
+import '../../services/emergency_service.dart';
 import '../../services/firestore_service.dart';
 import '../../widgets/dev_switch_button.dart';
+import 'anc_schedule_screen.dart';
 import 'asha_emergency_screen.dart';
 
-class AshaDashboardScreen extends StatelessWidget {
+class AshaDashboardScreen extends StatefulWidget {
   const AshaDashboardScreen({super.key});
 
   @override
+  State<AshaDashboardScreen> createState() => _AshaDashboardScreenState();
+}
+
+class _AshaDashboardScreenState extends State<AshaDashboardScreen> {
+  static const _attentionShown = 5;
+
+  final String? uid = AuthService().currentUser?.uid;
+  // Created once, so rebuilding the screen does not reload everything.
+  late final _mothers = FirestoreService().getMothersAssignedToAsha(uid!);
+  late final _emergencies = EmergencyService().watchOpenEmergencies();
+  late final _profile = AuthService().getUserProfile(uid!);
+
+  @override
+  void initState() {
+    super.initState();
+    if (uid == null) return;
+    // Patients read their ASHA's name and number from this small public copy.
+    AshaService().publishOwnContact().catchError((Object _) {});
+  }
+
+  void _openEmergencies() => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const AshaEmergencyScreen()),
+      );
+
+  @override
   Widget build(BuildContext context) {
-    // CHANGED: in debug builds, fall back to a placeholder id so the
-    // dashboard opens even when nobody is signed in (dev switch button).
-        final uid = AuthService().currentUser?.uid ?? 'dev-preview';
 
     return Theme(
       data: AppTheme.ashaTheme,
@@ -32,11 +58,30 @@ class AshaDashboardScreen extends StatelessWidget {
         body: SafeArea(
           child: uid == null
               ? Center(
-                  child: Text('Please log in again',
-                      style: GoogleFonts.inter(color: AshaColors.inkMuted)),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Log in as an ASHA to see your mothers',
+                          style: GoogleFonts.inter(color: AshaColors.inkMuted)),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                            context, '/login', (route) => false),
+                        child: const Text('Log in'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pushNamed(
+                          context,
+                          '/mother-profile',
+                          arguments: AppRoutes.preview,
+                        ),
+                        child: const Text('See a sample mother'),
+                      ),
+                    ],
+                  ),
                 )
               : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                  stream: FirestoreService().getMothersAssignedToAsha(uid),
+                  stream: _mothers,
                   builder: (context, snapshot) {
                     final mothers = snapshot.data == null
                         ? <MotherModel>[]
@@ -54,16 +99,19 @@ class AshaDashboardScreen extends StatelessWidget {
                     final attention = mothers
                         .where((m) => m.riskLevel != RiskLevel.low)
                         .toList()
-                      ..sort((a, b) =>
-                          b.riskLevel.index.compareTo(a.riskLevel.index));
+                      ..sort(MotherModel.byUrgency);
 
                     return SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _TopBar(uid: uid, offline: fromCache),
+                          _TopBar(profile: _profile, offline: fromCache),
                           const SizedBox(height: 24),
+                          _EmergencyBanner(
+                            emergencies: _emergencies,
+                            onTap: _openEmergencies,
+                          ),
                           if (snapshot.hasError)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 16),
@@ -130,16 +178,23 @@ class AshaDashboardScreen extends StatelessWidget {
                                   color: AshaColors.inkMuted),
                             )
                           else
-                            ...attention.take(3).map(
-                                  (m) => _AttentionCard(
-                                    mother: m,
+                            ...attention.take(_attentionShown).indexed.map(
+                                  (entry) => _AttentionCard(
+                                    rank: entry.$1 + 1,
+                                    mother: entry.$2,
                                     onTap: () => Navigator.pushNamed(
                                       context,
                                       '/mother-profile',
-                                      arguments: m,
+                                      arguments: entry.$2,
                                     ),
                                   ),
                                 ),
+                          if (attention.length > _attentionShown)
+                            TextButton(
+                              onPressed: () => Navigator.pushNamed(
+                                  context, '/mothers-list'),
+                              child: Text('See all ${attention.length}'),
+                            ),
                           const SizedBox(height: 28),
                           Text('Tools',
                               style:
@@ -148,8 +203,9 @@ class AshaDashboardScreen extends StatelessWidget {
                           _ToolRow(
                             icon: Icons.favorite_border,
                             label: 'Health check',
-                            onTap: () =>
-                                Navigator.pushNamed(context, '/mothers-list'),
+                            onTap: () => Navigator.pushNamed(
+                                context, '/mothers-list',
+                                arguments: '/health-check'),
                           ),
                           _ToolRow(
                             icon: Icons.groups_outlined,
@@ -160,17 +216,17 @@ class AshaDashboardScreen extends StatelessWidget {
                           _ToolRow(
                             icon: Icons.calendar_month_outlined,
                             label: 'ANC schedule',
-                            onTap: () => _soon(context),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const AncScheduleScreen(),
+                              ),
+                            ),
                           ),
                           _ToolRow(
                             icon: Icons.emergency_outlined,
                             label: 'Emergency',
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const AshaEmergencyScreen(),
-                              ),
-                            ),
+                            onTap: _openEmergencies,
                             isUrgent: true,
                           ),
                           _ToolRow(
@@ -190,11 +246,6 @@ class AshaDashboardScreen extends StatelessWidget {
   }
 }
 
-void _soon(BuildContext context) {
-  ScaffoldMessenger.of(context)
-      .showSnackBar(const SnackBar(content: Text('Coming soon')));
-}
-
 Future<void> _logout(BuildContext context) async {
   await AuthService().signOut();
   if (context.mounted) {
@@ -203,15 +254,15 @@ Future<void> _logout(BuildContext context) async {
 }
 
 class _TopBar extends StatelessWidget {
-  final String uid;
+  final Future<Map<String, dynamic>?> profile;
   final bool offline;
 
-  const _TopBar({required this.uid, required this.offline});
+  const _TopBar({required this.profile, required this.offline});
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>?>(
-      future: AuthService().getUserProfile(uid),
+      future: profile,
       builder: (context, snapshot) {
         final name = (snapshot.data?['name'] ?? 'ASHA').toString();
         final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
@@ -292,6 +343,45 @@ class _TopBar extends StatelessWidget {
   }
 }
 
+/// Open emergency requests, above everything else on the dashboard.
+class _EmergencyBanner extends StatelessWidget {
+  final Stream<List<Map<String, dynamic>>> emergencies;
+  final VoidCallback onTap;
+
+  const _EmergencyBanner({required this.emergencies, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) =>
+      StreamBuilder<List<Map<String, dynamic>>>(
+        stream: emergencies,
+        builder: (context, snapshot) {
+          final open = snapshot.data ?? const [];
+          if (open.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Material(
+              color: RiskColors.high,
+              borderRadius: BorderRadius.circular(12),
+              child: ListTile(
+                onTap: onTap,
+                leading: const Icon(Icons.emergency, color: Colors.white),
+                title: Text(
+                  open.length == 1
+                      ? 'Emergency: ${open.first['motherName']}'
+                      : '${open.length} emergency requests',
+                  style: GoogleFonts.inter(
+                      color: Colors.white, fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text('Tap to respond',
+                    style: GoogleFonts.inter(color: Colors.white)),
+                trailing: const Icon(Icons.chevron_right, color: Colors.white),
+              ),
+            ),
+          );
+        },
+      );
+}
+
 class _StatTile extends StatelessWidget {
   final String label;
   final String value;
@@ -326,10 +416,12 @@ class _StatTile extends StatelessWidget {
 }
 
 class _AttentionCard extends StatelessWidget {
+  final int rank;
   final MotherModel mother;
   final VoidCallback onTap;
 
-  const _AttentionCard({required this.mother, required this.onTap});
+  const _AttentionCard(
+      {required this.rank, required this.mother, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -347,6 +439,10 @@ class _AttentionCard extends StatelessWidget {
         ),
         child: Row(
           children: [
+            Text('$rank',
+                style: GoogleFonts.inter(
+                    fontWeight: FontWeight.w700, color: AshaColors.inkMuted)),
+            const SizedBox(width: 10),
             Icon(risk.icon, color: risk.color, size: 22),
             const SizedBox(width: 12),
             Expanded(
@@ -357,7 +453,8 @@ class _AttentionCard extends StatelessWidget {
                       style: GoogleFonts.inter(
                           fontWeight: FontWeight.w600, color: AshaColors.ink)),
                   Text(
-                    '${risk.label} • ${mother.gestationalWeeks} weeks',
+                    '${risk.label} • ${mother.gestationalWeeks} weeks'
+                    '${mother.riskScore > 0 ? ' • score ${mother.riskScore}' : ''}',
                     style: GoogleFonts.inter(
                         fontSize: 13, color: AshaColors.inkMuted),
                   ),

@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'assigned_mothers_rows.dart';
+
 /// Client-side emergency workflow. Firestore rules remain the authorization
 /// boundary; these checks provide early, useful errors to callers.
 class EmergencyService {
@@ -148,36 +150,23 @@ class EmergencyService {
     return ref.id;
   }
 
-  /// Assigned ASHA requests only. An ASHA without a UID sees no documents.
-  Stream<QuerySnapshot<Map<String, dynamic>>> getActiveEmergencies() {
+  /// Requests from the ASHA's mothers that are not resolved, newest first.
+  Stream<List<Map<String, dynamic>>> watchOpenEmergencies() {
     final uid = _auth.currentUser?.uid;
-    if (uid == null || uid.isEmpty) {
-      return const Stream.empty();
+    if (uid == null || uid.isEmpty) return Stream.value(const []);
+    int time(Map<String, dynamic> row) {
+      final value = row['createdAt'];
+      return value is Timestamp ? value.millisecondsSinceEpoch : 1 << 52;
     }
-    return _firestore
-        .collection('mothers')
-        .where('assignedAshaId', isEqualTo: uid)
-        .snapshots()
-        .asyncExpand((mothers) {
-          final motherIds = mothers.docs.map((doc) => doc.id).toList();
-          if (motherIds.isEmpty) return const Stream.empty();
-          // Rules evaluate the mother lookup for each potential result, with
-          // a 10-call access limit per query. Keep the query within that
-          // bound; merging multiple queries needs a different public API.
-          if (motherIds.length > 10) {
-            return Stream<QuerySnapshot<Map<String, dynamic>>>.error(
-              StateError(
-                'This ASHA has more than 10 assigned mothers; emergency query '
-                'cannot safely represent the full assignment set.',
-              ),
-            );
-          }
-          return _firestore
-              .collection('emergency_requests')
-              .where('motherId', whereIn: motherIds)
-              .where('status', isNotEqualTo: 'resolved')
-              .snapshots();
-        });
+
+    return watchRowsForAssignedMothers(
+      firestore: _firestore,
+      ashaUid: uid,
+      collection: 'emergency_requests',
+    ).map(
+      (rows) => rows.where((row) => row['status'] != 'resolved').toList()
+        ..sort((a, b) => time(b).compareTo(time(a))),
+    );
   }
 
   Stream<QuerySnapshot<Map<String, dynamic>>> getPatientEmergencies(

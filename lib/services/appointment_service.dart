@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'assigned_mothers_rows.dart';
+
 class AppointmentService {
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
@@ -380,6 +382,24 @@ class AppointmentService {
               ),
             )
             .toList(),
+      );
+
+  /// Open check-ups of all the ASHA's mothers, soonest first. Ones whose date
+  /// has passed stay listed until she records what happened.
+  Stream<List<Map<String, dynamic>>> watchOpenCheckUpsForAsha() =>
+      watchRowsForAssignedMothers(
+        firestore: _firestore,
+        ashaUid: _uid(),
+        collection: 'appointments',
+      ).map(
+        (rows) => rows
+            .where(
+              (row) =>
+                  row['date'] is Timestamp &&
+                  {'pending', 'scheduled'}.contains(row['status']),
+            )
+            .toList()
+          ..sort((a, b) => _dateOf(a).compareTo(_dateOf(b))),
       );
 
   /// Returns the nearest future pending/scheduled appointment or null.

@@ -44,6 +44,63 @@ service cloud.firestore {
         get(/databases/$(database)/documents/mothers/$(motherId)).data.assignedAshaId == request.auth.uid;
     }
 
+    // Same check, but also true for a mother written in the same batch, so a
+    // registration can save the mother and her first health record together.
+    function assignedToMotherAfter(motherId) {
+      return isAsha() && motherId is string &&
+        existsAfter(/databases/$(database)/documents/mothers/$(motherId)) &&
+        getAfter(/databases/$(database)/documents/mothers/$(motherId)).data.assignedAshaId == request.auth.uid;
+    }
+
+    // A patient links herself with the code her ASHA gives her. The mother and
+    // the patient profile must be updated together and hold the same code.
+    function patientClaimsMother(motherId) {
+      let code = resource.data.get('linkCode', null);
+      let profile = getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isPatient() && code is string &&
+        resource.data.get('patientUid', null) == null &&
+        request.resource.data.patientUid == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['patientUid', 'userId']) &&
+        request.resource.data.get('userId', request.auth.uid) == request.auth.uid &&
+        profile.get('linkCode', null) == code &&
+        profile.get('assignedMotherId', null) == motherId;
+    }
+
+    function patientClaimsLink() {
+      let motherId = request.resource.data.get('assignedMotherId', null);
+      return resource.data.role == 'patient' && motherId is string &&
+        resource.data.get('assignedMotherId', null) == null &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['assignedMotherId', 'linkCode']) &&
+        exists(/databases/$(database)/documents/mothers/$(motherId)) &&
+        get(/databases/$(database)/documents/mothers/$(motherId)).data.get('patientUid', null) == null &&
+        get(/databases/$(database)/documents/mothers/$(motherId)).data.get('linkCode', null) ==
+          request.resource.data.get('linkCode', '') &&
+        getAfter(/databases/$(database)/documents/mothers/$(motherId)).data.patientUid == request.auth.uid;
+    }
+
+    // Details and the latest readings. Assignment, identity, creation time and
+    // the patient link cannot be changed by an ASHA here.
+    function ashaUpdatesMother() {
+      let data = request.resource.data;
+      let changed = data.diff(resource.data).affectedKeys();
+      return isAsha() && resource.data.assignedAshaId == request.auth.uid &&
+        changed.hasOnly([
+          'name', 'age', 'phone', 'emergencyContact', 'gestationalWeeks',
+          'pregnancyWeek', 'bloodPressure', 'weight', 'hemoglobin', 'symptoms',
+          'riskLevel', 'riskScore', 'lastCheckAt', 'updatedAt', 'linkCode'
+        ]) &&
+        data.updatedAt == request.time &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+        data.get('gestationalWeeks', 1) is number &&
+        data.get('gestationalWeeks', 1) >= 1 && data.get('gestationalWeeks', 1) <= 42 &&
+        data.get('riskLevel', 'low') in ['low', 'moderate', 'high'] &&
+        (!changed.hasAny(['linkCode']) ||
+          (resource.data.get('patientUid', null) == null &&
+            data.linkCode is string && data.linkCode.size() == 8));
+    }
+
     function canTransitionHelpRequest(from, to) {
       return (from == 'open' && to in ['read', 'pending', 'accepted', 'cancelled']) ||
         (from == 'read' && to in ['pending', 'accepted', 'cancelled']) ||
@@ -176,6 +233,7 @@ service cloud.firestore {
           request.resource.data.id == resource.data.id &&
           request.resource.data.get('assignedMotherId', null) ==
             resource.data.get('assignedMotherId', null)) ||
+        (isSelf(uid) && patientClaimsLink()) ||
         (isAsha() && resource.data.role == 'patient' &&
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['assignedMotherId']) &&
@@ -212,7 +270,24 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Lets a patient turn the code from her ASHA into a mother ID. Codes are
+    // random and cannot be listed.
+    match /link_codes/{code} {
+      allow get: if isPatient();
+      allow create: if isAsha() &&
+        request.resource.data.keys().hasOnly(['motherId', 'createdBy', 'createdAt']) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        assignedToMotherAfter(request.resource.data.motherId) &&
+        getAfter(/databases/$(database)/documents/mothers/$(request.resource.data.motherId)).data.linkCode == code;
+      allow list, update, delete: if false;
+    }
+
     match /mothers/{motherId} {
+      // The app looks up IDs that may not exist yet (before saving, and for
+      // patients not linked to a mother). "Not found" reveals nothing.
+      allow get: if signedIn() && resource == null;
+
       // Predicates use fields on the queried document so patientUid and
       // assignedAshaId equality queries can be proven safe by Firestore.
       allow read: if (isPatient() && (
@@ -230,16 +305,18 @@ service cloud.firestore {
 
       // Patients may update their own limited contact information.
       // Clinical fields and ASHA assignments cannot be changed here.
-      allow update: if isPatient() &&
+      allow update: if (isPatient() &&
         canAccessMother(motherId) &&
         request.resource.data.patientUid == request.auth.uid &&
         request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['phone', 'emergencyContact']);
+          .hasOnly(['phone', 'emergencyContact'])) ||
+        ashaUpdatesMother() || patientClaimsMother(motherId);
 
       allow delete: if false;
     }
 
     match /health_records/{recordId} {
+      allow get: if signedIn() && resource == null;
       allow read: if (
         resource.data.motherId is string &&
         ((isPatient() && patientOwnsMother(resource.data.motherId) &&
@@ -253,12 +330,12 @@ service cloud.firestore {
       allow create: if isAsha() &&
         request.resource.data.keys().hasOnly([
           'id', 'motherId', 'bloodPressure', 'weight', 'hemoglobin',
-          'symptoms', 'date', 'recordedAt', 'notes', 'riskLevel',
+          'symptoms', 'date', 'recordedAt', 'notes', 'riskLevel', 'riskScore',
           'matchedRules', 'explanation', 'recommendation', 'ruleVersion', 'userId',
           'createdBy'
         ]) &&
         request.resource.data.motherId is string &&
-        assignedToMother(request.resource.data.motherId) &&
+        assignedToMotherAfter(request.resource.data.motherId) &&
         healthRecordUserIdMatchesMother(request.resource.data) &&
         request.resource.data.id == recordId &&
         request.resource.data.createdBy == request.auth.uid &&

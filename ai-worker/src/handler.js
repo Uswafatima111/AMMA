@@ -1,4 +1,4 @@
-import {MAX_QUESTION_LENGTH, buildMessages, checkReply} from './grounding.js';
+import {MAX_QUESTION_LENGTH, buildMessages, readReply} from './grounding.js';
 
 const headers = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -26,8 +26,9 @@ export async function handleRequest(request, env, verifyToken) {
   }
 
   let question;
+  let history;
   try {
-    question = (await request.json()).question;
+    ({question, history} = await request.json());
   } catch {
     return json(400, {error: 'invalid_question'});
   }
@@ -43,11 +44,12 @@ export async function handleRequest(request, env, verifyToken) {
 
   try {
     const result = await env.AI.run(env.MODEL, {
-      messages: buildMessages(question),
-      temperature: 0,
-      max_tokens: 120,
+      messages: buildMessages(question, history),
+      temperature: 0.4,
+      max_tokens: 600,
     });
-    return json(200, checkReply(result?.response));
+    const reply = readReply(result?.response);
+    return reply ? json(200, reply) : json(503, {error: 'ai_unavailable'});
   } catch (error) {
     // Never log the question: it may contain health details.
     console.error('model_failed', error?.name);

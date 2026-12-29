@@ -1117,4 +1117,124 @@ describe('AMMA Firestore security rules', () => {
     assert.equal(saved.data().createdBy, assignedAshaUid);
     assert.equal(saved.data().active, false);
   });
+
+  describe('what the app saves', () => {
+    const newMother = (id, extra = {}) => ({
+      id, name: 'New Mother', age: 25, phone: '1', gestationalWeeks: 20,
+      bloodPressure: '120/80', weight: 60, hemoglobin: 12, symptoms: [],
+      emergencyContact: '2', riskLevel: 'low', riskScore: 15,
+      lastCheckAt: serverTimestamp(), assignedAshaId: assignedAshaUid,
+      createdAt: serverTimestamp(), linkCode: 'ABCD2345', ...extra,
+    });
+    const newRecord = (id, linkedMotherId, extra = {}) => ({
+      ...healthRecord(id, linkedMotherId), date: serverTimestamp(),
+      recordedAt: serverTimestamp(), riskLevel: 'high', riskScore: 60,
+      matchedRules: ['x'], explanation: 'x', recommendation: 'x',
+      ruleVersion: 'v1.2', ...extra,
+    });
+    const register = (db, extra) => {
+      const batch = db.batch();
+      batch.set(db.doc('link_codes/ABCD2345'), {
+        motherId: 'new-mother', createdBy: assignedAshaUid, createdAt: serverTimestamp(),
+      });
+      batch.set(db.doc('mothers/new-mother'), newMother('new-mother', extra));
+      batch.set(db.doc('health_records/new-record'), newRecord('new-record', 'new-mother'));
+      return batch.commit();
+    };
+    const claim = (db, uid, code = 'ABCD2345') => {
+      const batch = db.batch();
+      batch.update(db.doc('mothers/new-mother'), { patientUid: uid, userId: uid });
+      batch.update(db.doc(`users/${uid}`), { assignedMotherId: 'new-mother', linkCode: code });
+      return batch.commit();
+    };
+    const readings = (extra = {}) => ({
+      bloodPressure: '160/110', weight: 61, hemoglobin: 9, symptoms: ['Fever'],
+      riskLevel: 'high', riskScore: 90, lastCheckAt: serverTimestamp(),
+      updatedAt: serverTimestamp(), ...extra,
+    });
+    let asha;
+
+    beforeEach(async () => {
+      await seedBase();
+      await seedDocuments(environment, {
+        'users/new-patient': { id: 'new-patient', role: 'patient', name: 'P', email: 'p' },
+        'users/thief': { id: 'thief', role: 'patient', name: 'T', email: 't' },
+      });
+      asha = authenticatedContext(environment, assignedAshaUid).firestore();
+    });
+    const as = (uid) => authenticatedContext(environment, uid).firestore();
+
+    it('registers a mother with her first record and code', async () => {
+      await assertSucceeds(register(asha));
+    });
+
+    it('refuses registration for another ASHA or by a patient', async () => {
+      await assertFails(register(asha, { assignedAshaId: otherAshaUid }));
+      await assertFails(register(as('new-patient')));
+    });
+
+    it('lets a signed-in user look up an ID that does not exist', async () => {
+      await assertSucceeds(getDoc(doc(as('new-patient'), 'mothers/new-patient')));
+      await assertSucceeds(getDoc(doc(asha, 'health_records/nothing')));
+      await assertFails(getDoc(doc(unauthenticatedContext(environment).firestore(), 'mothers/nothing')));
+    });
+
+    it('saves a health check and the new risk level together', async () => {
+      const batch = asha.batch();
+      batch.set(asha.doc('health_records/check'), newRecord('check', motherId));
+      batch.update(asha.doc(`mothers/${motherId}`), readings());
+      await assertSucceeds(batch.commit());
+    });
+
+    it('limits what an ASHA can change on a mother', async () => {
+      const reference = doc(asha, `mothers/${motherId}`);
+      await assertSucceeds(updateDoc(reference, {
+        name: 'Renamed', age: 30, phone: '3', gestationalWeeks: 21, pregnancyWeek: 21,
+        emergencyContact: '4', updatedAt: serverTimestamp(),
+      }));
+      for (const bad of [
+        { patientUid: 'thief' }, { assignedAshaId: otherAshaUid }, { riskLevel: 'fine' },
+        { gestationalWeeks: 50 }, { name: '' }, { linkCode: 'ABCD2345' },
+      ]) await assertFails(updateDoc(reference, { updatedAt: serverTimestamp(), ...bad }));
+      await assertFails(updateDoc(doc(asha, `mothers/${otherMotherId}`), readings()));
+      await assertFails(updateDoc(doc(as(patientUid), `mothers/${motherId}`), readings()));
+    });
+
+    it('links a patient who has the code, once', async () => {
+      await register(asha);
+      const patient = as('new-patient');
+      await assertSucceeds(getDoc(doc(patient, 'link_codes/ABCD2345')));
+      await assertFails(patient.collection('link_codes').get());
+      await assertFails(getDoc(doc(patient, 'mothers/new-mother')));
+      await assertSucceeds(claim(patient, 'new-patient'));
+      await assertSucceeds(getDoc(doc(patient, 'mothers/new-mother')));
+      await assertFails(claim(as('thief'), 'thief'));
+    });
+
+    it('refuses a link with a wrong code or only half of the change', async () => {
+      await register(asha);
+      const thief = as('thief');
+      await assertFails(claim(thief, 'thief', 'WRONG234'));
+      await assertFails(updateDoc(doc(thief, 'mothers/new-mother'), { patientUid: 'thief', userId: 'thief' }));
+      await assertFails(updateDoc(doc(thief, 'users/thief'), { assignedMotherId: 'new-mother', linkCode: 'ABCD2345' }));
+      await assertFails(updateDoc(doc(thief, 'users/thief'), { assignedMotherId: 'new-mother' }));
+      await assertFails(claim(as(patientUid), patientUid));
+    });
+
+    it('gives a mother without a code one', async () => {
+      await seedDocuments(environment, {
+        'mothers/old-mother': { id: 'old-mother', name: 'Old', assignedAshaId: assignedAshaUid },
+      });
+      const batch = asha.batch();
+      batch.set(asha.doc('link_codes/WXYZ6789'), {
+        motherId: 'old-mother', createdBy: assignedAshaUid, createdAt: serverTimestamp(),
+      });
+      batch.update(asha.doc('mothers/old-mother'), { linkCode: 'WXYZ6789', updatedAt: serverTimestamp() });
+      await assertSucceeds(batch.commit());
+      const other = as(otherAshaUid);
+      await assertFails(setDoc(doc(other, 'link_codes/WXYZ6788'), {
+        motherId: 'old-mother', createdBy: otherAshaUid, createdAt: serverTimestamp(),
+      }));
+    });
+  });
 });

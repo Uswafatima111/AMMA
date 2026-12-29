@@ -2,18 +2,89 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/constants/app_enums.dart';
+import '../../core/utils/contact_launcher.dart';
+import '../../core/utils/save_status.dart';
 import '../../models/mother_model.dart';
+import '../../data/mother_mapper.dart';
 import '../../services/firestore_service.dart';
+import '../asha/asha_emergency_screen.dart';
 import '../asha/mother_details_screen.dart';
+import 'register_mother_screen.dart';
 
-class MotherProfileScreen extends StatelessWidget {
-  final MotherModel mother;
+class MotherProfileScreen extends StatefulWidget {
+  /// Shown at once; the saved record then replaces it and keeps it current.
+  /// Without one, a sample is shown (signed-out preview only).
+  final MotherModel? mother;
 
-  // TODO: BACKEND INTEGRATION REQUIRED FROM USWA
-  // Service: MotherService.getMother(motherId) -> MotherModel
-  // Service: HealthService.getHealthRecords(motherId) -> latest record
-  // Until that exists, falls back to mock data if no MotherModel is passed in.
-  MotherProfileScreen({super.key, MotherModel? mother}) : mother = mother ?? _mockMother;
+  const MotherProfileScreen({super.key, this.mother});
+
+  @override
+  State<MotherProfileScreen> createState() => _MotherProfileScreenState();
+}
+
+class _MotherProfileScreenState extends State<MotherProfileScreen> {
+  late MotherModel mother = widget.mother ?? _mockMother;
+  late final Stream<Map<String, dynamic>?>? _saved = widget.mother == null
+      ? null
+      : FirestoreService().watchMother(widget.mother!.id);
+
+  Future<void> _createCode() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final sent =
+          await confirmedInTime(FirestoreService().createLinkCode(mother.id));
+      if (!sent) {
+        messenger.showSnackBar(const SnackBar(content: Text(notConfirmedYet)));
+      }
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not create a code')),
+      );
+    }
+  }
+
+  void _emergency() => showModalBottomSheet<void>(
+        context: context,
+        builder: (sheetContext) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.local_hospital, color: RiskColors.high),
+                title: const Text('Call 108 (ambulance)'),
+                onTap: () => dialNumber(context, emergencyNumber),
+              ),
+              if (mother.phone.isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.call),
+                  title: Text('Call ${mother.name}'),
+                  subtitle: Text(mother.phone),
+                  onTap: () => dialNumber(context, mother.phone),
+                ),
+              if (mother.emergencyContact.isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.contact_phone),
+                  title: const Text('Call her emergency contact'),
+                  subtitle: Text(mother.emergencyContact),
+                  onTap: () => dialNumber(context, mother.emergencyContact),
+                ),
+              ListTile(
+                leading: const Icon(Icons.list_alt),
+                title: const Text('See emergency requests'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const AshaEmergencyScreen(),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      );
 
   static final MotherModel _mockMother = MotherModel(
     id: 'mock-amina-01',
@@ -53,7 +124,18 @@ class MotherProfileScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => StreamBuilder<Map<String, dynamic>?>(
+        stream: _saved,
+        builder: (context, snapshot) {
+          final data = snapshot.data;
+          if (data != null) {
+            mother = MotherMapper.fromMap(data, id: mother.id);
+          }
+          return _page(context);
+        },
+      );
+
+  Widget _page(BuildContext context) {
     return Theme(
       data: AppTheme.ashaTheme,
       child: Scaffold(
@@ -67,6 +149,19 @@ class MotherProfileScreen extends StatelessWidget {
             mother.name,
             style: GoogleFonts.inter(fontWeight: FontWeight.w700, color: AshaColors.ink),
           ),
+          actions: [
+            if (_saved != null)
+              IconButton(
+                tooltip: 'Edit details',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => RegisterMotherScreen(mother: mother),
+                  ),
+                ),
+              ),
+          ],
         ),
         body: SafeArea(
           child: ListView(
@@ -169,6 +264,11 @@ class MotherProfileScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
 
+              if (_saved != null) ...[
+                _LoginCodeCard(mother: mother, onCreate: _createCode),
+                const SizedBox(height: 16),
+              ],
+
               _ToolRow(
                 icon: Icons.favorite_border,
                 label: 'Health check',
@@ -184,12 +284,65 @@ class MotherProfileScreen extends StatelessWidget {
               _ToolRow(
                 icon: Icons.emergency_outlined,
                 label: 'Emergency',
-                onTap: () {},
+                onTap: _emergency,
                 isUrgent: true,
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The code the mother types into AMMA to see this record on her own phone.
+class _LoginCodeCard extends StatelessWidget {
+  final MotherModel mother;
+  final VoidCallback onCreate;
+
+  const _LoginCodeCard({required this.mother, required this.onCreate});
+
+  @override
+  Widget build(BuildContext context) {
+    final code = mother.linkCode;
+    if (mother.hasLogin) {
+      return Text(
+        '${mother.name} can see her record in AMMA.',
+        style: GoogleFonts.inter(color: AshaColors.inkMuted),
+      );
+    }
+    if (code == null) {
+      return OutlinedButton.icon(
+        onPressed: onCreate,
+        icon: const Icon(Icons.key),
+        label: const Text('Create a login code for her'),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AshaColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AshaColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Login code for ${mother.name}',
+              style: GoogleFonts.inter(color: AshaColors.inkMuted)),
+          const SizedBox(height: 4),
+          SelectableText(
+            '${code.substring(0, 4)} ${code.substring(4)}',
+            style: GoogleFonts.inter(
+                fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: 2),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'She taps "New here? Create an account" and enters this code. '
+            'Give it only to her.',
+            style: GoogleFonts.inter(fontSize: 13, color: AshaColors.inkMuted),
+          ),
+        ],
       ),
     );
   }

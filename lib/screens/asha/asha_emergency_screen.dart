@@ -2,21 +2,30 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/utils/contact_launcher.dart';
+import '../../core/utils/date_text.dart';
 import '../../services/emergency_service.dart';
 
-class AshaEmergencyScreen extends StatelessWidget {
+class AshaEmergencyScreen extends StatefulWidget {
   const AshaEmergencyScreen({super.key});
 
   @override
+  State<AshaEmergencyScreen> createState() => _AshaEmergencyScreenState();
+}
+
+class _AshaEmergencyScreenState extends State<AshaEmergencyScreen> {
+  final EmergencyService emergencyService = EmergencyService();
+  late final _emergencies = emergencyService.watchOpenEmergencies();
+
+  @override
   Widget build(BuildContext context) {
-    final emergencyService = EmergencyService();
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Emergency Requests'),
       ),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: emergencyService.getActiveEmergencies(),
+      body: StreamBuilder<List<Map<String, dynamic>>>(
+        stream: _emergencies,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
@@ -37,7 +46,7 @@ class AshaEmergencyScreen extends StatelessWidget {
             );
           }
 
-          final emergencies = snapshot.data?.docs ?? [];
+          final emergencies = snapshot.data ?? [];
 
           if (emergencies.isEmpty) {
             return const Center(
@@ -73,8 +82,8 @@ class AshaEmergencyScreen extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             itemCount: emergencies.length,
             itemBuilder: (context, index) {
-              final emergency = emergencies[index].data();
-              final emergencyId = emergencies[index].id;
+              final emergency = emergencies[index];
+              final emergencyId = emergency['id'] as String;
 
               return _EmergencyCard(
                 emergency: emergency,
@@ -102,8 +111,8 @@ class _EmergencyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final patientId =
-        emergency['patientId'] as String? ?? 'Unknown patient';
+    final motherName = '${emergency['motherName'] ?? 'Unknown'}';
+    final motherPhone = '${emergency['motherPhone'] ?? ''}'.trim();
 
     final message =
         emergency['message'] as String? ?? 'Emergency reported.';
@@ -122,7 +131,8 @@ class _EmergencyCard extends StatelessWidget {
     String timeText = 'Time unavailable';
 
     if (createdAt is Timestamp) {
-      timeText = createdAt.toDate().toString();
+      final date = createdAt.toDate();
+      timeText = '${dateText(date)}, ${clockText(date)}';
     }
 
     return Card(
@@ -170,8 +180,8 @@ class _EmergencyCard extends StatelessWidget {
 
             _InfoRow(
               icon: Icons.person,
-              label: 'Patient ID',
-              value: patientId,
+              label: 'Mother',
+              value: motherName,
             ),
 
             const SizedBox(height: 8),
@@ -200,7 +210,21 @@ class _EmergencyCard extends StatelessWidget {
 
             const SizedBox(height: 20),
 
-            SizedBox(
+            if (motherPhone.isNotEmpty) ...[
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: FilledButton.icon(
+                  onPressed: () => dialNumber(context, motherPhone),
+                  icon: const Icon(Icons.call),
+                  label: Text('CALL ${motherName.toUpperCase()}'),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+
+            // A request must be answered before it can be resolved.
+            if (status == 'active') SizedBox(
               width: double.infinity,
               height: 50,
               child: ElevatedButton.icon(
@@ -255,9 +279,7 @@ class _EmergencyCard extends StatelessWidget {
               ),
             ),
 
-            const SizedBox(height: 10),
-
-            SizedBox(
+            if (status == 'responded') SizedBox(
               width: double.infinity,
               height: 50,
               child: OutlinedButton.icon(

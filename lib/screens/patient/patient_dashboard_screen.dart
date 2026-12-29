@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../widgets/my_medicines_section.dart';
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:flutter/material.dart';
@@ -63,78 +65,121 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
   static const int _sampleAppointmentInDays = 9;
 
   late final bool _preview;
-  late final Future<_PatientData> _data;
+  _PatientData? _data;
+  bool _loadFailed = false;
+  Map<String, dynamic>? _mother;
+  _CheckUp? _checkUp;
+  String? _ashaPhone;
+  StreamSubscription<Map<String, dynamic>?>? _motherSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _checkUpSub;
 
   @override
   void initState() {
     super.initState();
     final uid = AuthService().currentUser?.uid;
     _preview = uid == null;
-    _data = uid == null
-        ? Future.value(_PatientData(
-            weeks: _sampleWeeks,
-            name: 'Lakshmi',
-            ashaPhone: _samplePhone,
-            checkUp: _CheckUp(
-              date: DateTime.now()
-                  .add(const Duration(days: _sampleAppointmentInDays)),
-              doctor: _sampleDoctor,
-              place: _sampleClinic,
-            )))
-        : _load(uid);
-  }
-
-  Future<_PatientData> _load(String uid) async {
-    final mother = await FirestoreService().getMotherForPatient(uid);
-    String? phone;
-    try {
-      final contact = await AshaService().getAshaContact();
-      final value = contact?['phone']?.toString().trim() ?? '';
-      if (value.isNotEmpty) phone = value;
-    } catch (_) {
-      // The ASHA button is hidden when the contact cannot be read.
-    }
-    final motherId = mother?['id'] as String?;
-    return _PatientData(
-      checkUp: motherId == null ? null : await _nextCheckUp(motherId),
-      weeks: (mother?['gestationalWeeks'] as num?)?.toInt(),
-      uid: uid,
-      motherId: motherId,
-      name: mother?['name']?.toString() ?? '',
-      ashaPhone: phone,
-    );
-  }
-
-  Future<_CheckUp?> _nextCheckUp(String motherId) async {
-    try {
-      final row = await AppointmentService()
-          .getUpcomingAppointment(motherId)
-          .timeout(const Duration(seconds: 5));
-      if (row == null) return null;
-      return _CheckUp(
-        date: (row['date'] as Timestamp).toDate(),
-        doctor: '${row['doctorName'] ?? ''}'.trim(),
-        place: '${row['facilityName'] ?? row['title'] ?? ''}'.trim(),
+    if (uid == null) {
+      _data = _PatientData(
+        weeks: _sampleWeeks,
+        name: 'Lakshmi',
+        ashaPhone: _samplePhone,
+        checkUp: _CheckUp(
+          date: DateTime.now()
+              .add(const Duration(days: _sampleAppointmentInDays)),
+          doctor: _sampleDoctor,
+          place: _sampleClinic,
+        ),
       );
-    } catch (_) {
-      return null; // The card is hidden when check-ups cannot be read.
+    } else {
+      _follow(uid);
     }
   }
 
   @override
+  void dispose() {
+    _motherSub?.cancel();
+    _checkUpSub?.cancel();
+    super.dispose();
+  }
+
+  /// Follows her record and check-ups, so whatever her ASHA saves appears here
+  /// without reopening the app.
+  void _follow(String uid) {
+    _motherSub?.cancel();
+    _motherSub = FirestoreService().watchMotherForPatient(uid).listen((mother) {
+      final motherId = mother?['id'] as String?;
+      if (motherId != _mother?['id']) {
+        _checkUp = null;
+        _checkUpSub?.cancel();
+        _checkUpSub = motherId == null ? null : _followCheckUps(uid, motherId);
+        if (motherId != null) _loadAshaPhone(uid);
+      }
+      _mother = mother;
+      _loadFailed = false;
+      _show(uid);
+    }, onError: (Object _) {
+      // The emergency strip and chat must still be usable.
+      _loadFailed = _mother == null;
+      _show(uid);
+    });
+  }
+
+  StreamSubscription<List<Map<String, dynamic>>> _followCheckUps(
+    String uid,
+    String motherId,
+  ) =>
+      AppointmentService()
+          .watchUpcomingAppointmentsForMother(motherId)
+          .listen((rows) {
+        final row = rows.firstOrNull;
+        _checkUp = row == null
+            ? null
+            : _CheckUp(
+                date: (row['date'] as Timestamp).toDate(),
+                doctor: '${row['doctorName'] ?? ''}'.trim(),
+                place: '${row['facilityName'] ?? row['title'] ?? ''}'.trim(),
+              );
+        _show(uid);
+      }, onError: (Object _) {
+        // The card is hidden when check-ups cannot be read.
+      });
+
+  Future<void> _loadAshaPhone(String uid) async {
+    try {
+      final contact = await AshaService().getAshaContact();
+      final value = contact?['phone']?.toString().trim() ?? '';
+      if (value.isEmpty) return;
+      _ashaPhone = value;
+      _show(uid);
+    } catch (_) {
+      // The ASHA button is hidden when the contact cannot be read.
+    }
+  }
+
+  void _show(String uid) {
+    if (!mounted) return;
+    final mother = _mother;
+    setState(() {
+      _data = _PatientData(
+        weeks: ((mother?['gestationalWeeks'] ?? mother?['pregnancyWeek'])
+                as num?)
+            ?.toInt(),
+        uid: uid,
+        motherId: mother?['id'] as String?,
+        name: mother?['name']?.toString() ?? '',
+        ashaPhone: _ashaPhone,
+        checkUp: _checkUp,
+      );
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return FutureBuilder<_PatientData>(
-      future: _data,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        // On a load error the emergency strip and chat must still be usable.
-        return _content(context, snapshot.data ?? const _PatientData());
-      },
-    );
+    final data = _data;
+    if (data == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    return _content(context, data);
   }
 
   Widget _content(BuildContext context, _PatientData data) {
@@ -176,11 +221,13 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
               checkUp: data.checkUp,
             )
           else
-            const SafeArea(
+            SafeArea(
               bottom: false,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(20, 20, 20, 0),
-                child: Text('Your pregnancy record could not be shown.'),
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                child: _loadFailed || data.motherId != null
+                    ? const Text('Your pregnancy record could not be shown.')
+                    : _EnterCodeCard(onLinked: () => _follow(data.uid!)),
               ),
             ),
           if (weeks != null && PregnancyUtils.isNearTerm(weeks))
@@ -212,6 +259,16 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
                     ),
                     icon: const Icon(Icons.folder_open),
                     label: const Text('My records, reminders and requests'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await AuthService().signOut();
+                      if (!context.mounted) return;
+                      Navigator.pushNamedAndRemoveUntil(
+                          context, '/login', (route) => false);
+                    },
+                    icon: const Icon(Icons.logout),
+                    label: const Text('Log out'),
                   ),
                 ],
               ),
@@ -261,6 +318,85 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
       ),
     );
   }
+}
+
+/// Links a new login to the record her ASHA registered.
+class _EnterCodeCard extends StatefulWidget {
+  final VoidCallback onLinked;
+  const _EnterCodeCard({required this.onLinked});
+
+  @override
+  State<_EnterCodeCard> createState() => _EnterCodeCardState();
+}
+
+class _EnterCodeCardState extends State<_EnterCodeCard> {
+  final _code = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _link() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    String? error;
+    try {
+      await FirestoreService()
+          .linkPatientWithCode(_code.text)
+          .timeout(const Duration(seconds: 15));
+    } on ArgumentError catch (e) {
+      error = '${e.message}';
+    } catch (_) {
+      error = 'Could not check the code. Check your internet and try again.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
+    if (error == null) widget.onLinked();
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'See your pregnancy record',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              const Text('Ask your ASHA for your code and type it here.'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _code,
+                textCapitalization: TextCapitalization.characters,
+                autocorrect: false,
+                onSubmitted: (_) => _busy ? null : _link(),
+                decoration: InputDecoration(
+                  hintText: 'Code from your ASHA',
+                  errorText: _error,
+                  errorMaxLines: 3,
+                ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _busy ? null : _link,
+                child: Text(_busy ? 'Please wait' : 'Show my record'),
+              ),
+            ],
+          ),
+        ),
+      );
 }
 
 class _HeroHeader extends StatelessWidget {

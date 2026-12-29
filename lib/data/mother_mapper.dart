@@ -29,6 +29,9 @@ class MotherMapper {
       riskLevel: riskFrom(data['riskLevel']),
       assignedAshaId: (data['assignedAshaId'] ?? '').toString(),
       createdAt: created is Timestamp ? created.toDate() : DateTime.now(),
+      riskScore: toInt(data['riskScore']),
+      linkCode: data['linkCode'] as String?,
+      hasLogin: data['patientUid'] != null,
     );
   }
 

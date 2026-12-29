@@ -167,6 +167,7 @@ class RiskEngine {
 
     return RiskResult(
       riskLevel: riskLevel,
+      score: score,
       matchedRules: matchedRules,
       explanation: explanation,
       recommendation: requiresUrgentAssessment

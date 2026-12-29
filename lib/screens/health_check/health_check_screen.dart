@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/save_status.dart';
+import '../../core/utils/vitals_validators.dart';
 import '../../models/mother_model.dart';
-import '../../models/risk_result.dart';
 import '../../services/health_service.dart';
 
 class HealthCheckScreen extends StatefulWidget {
@@ -20,17 +21,6 @@ class _HealthCheckScreenState extends State<HealthCheckScreen> {
   final _weightController = TextEditingController();
   final _hemoglobinController = TextEditingController();
 
-  final List<String> _allSymptoms = const [
-    'Headache',
-    'Swelling',
-    'Bleeding',
-    'Fever',
-    'Severe headache',
-    'Blurred vision',
-    'Chest pain',
-    'Breathing difficulty',
-    'Severe abdominal pain',
-  ];
   final Set<String> _selectedSymptoms = {};
 
   bool _isSubmitting = false;
@@ -49,22 +39,31 @@ class _HealthCheckScreenState extends State<HealthCheckScreen> {
     setState(() => _isSubmitting = true);
 
     try {
-      final RiskResult result = await HealthService().submitHealthCheck(
-      motherId: widget.mother.id,
-      gestationalWeeks: widget.mother.gestationalWeeks,
-      bloodPressure: _bpController.text.trim(),
-      weight: double.parse(_weightController.text.trim()),
-      hemoglobin: double.parse(_hemoglobinController.text.trim()),
-      symptoms: _selectedSymptoms.toList(),
-    );
+      final check = HealthService().submitHealthCheck(
+        motherId: widget.mother.id,
+        gestationalWeeks: widget.mother.gestationalWeeks,
+        bloodPressure: _bpController.text.trim(),
+        weight: double.parse(_weightController.text.trim()),
+        hemoglobin: double.parse(_hemoglobinController.text.trim()),
+        symptoms: _selectedSymptoms.toList(),
+      );
+      final sent = await confirmedInTime(check.saved);
 
       if (!mounted) return;
-
-      Navigator.pushNamed(context, '/risk-result', arguments: result);
-    } catch (e) {
+      if (!sent) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text(notConfirmedYet)));
+      }
+      // Replaces the form, so going back cannot save the same check twice.
+      Navigator.pushReplacementNamed(context, '/risk-result',
+          arguments: check.result);
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not submit health check: $e')),
+        const SnackBar(
+          content: Text('Could not save this health check. Check your '
+              'connection and that this mother is assigned to you.'),
+        ),
       );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -102,29 +101,21 @@ class _HealthCheckScreenState extends State<HealthCheckScreen> {
                   controller: _bpController,
                   label: 'Blood Pressure (e.g. 120/80)',
                   keyboardType: TextInputType.text,
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+                  validator: Validators.bloodPressure,
                 ),
                 const SizedBox(height: 16),
                 _buildTextField(
                   controller: _weightController,
                   label: 'Weight (kg)',
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Required';
-                    if (double.tryParse(v.trim()) == null) return 'Enter a number';
-                    return null;
-                  },
+                  validator: Validators.weight,
                 ),
                 const SizedBox(height: 16),
                 _buildTextField(
                   controller: _hemoglobinController,
                   label: 'Hemoglobin (g/dL)',
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Required';
-                    if (double.tryParse(v.trim()) == null) return 'Enter a number';
-                    return null;
-                  },
+                  validator: Validators.hemoglobin,
                 ),
                 const SizedBox(height: 20),
                 Text(
@@ -135,7 +126,7 @@ class _HealthCheckScreenState extends State<HealthCheckScreen> {
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: _allSymptoms.map((symptom) {
+                  children: symptomOptions.map((symptom) {
                     final selected = _selectedSymptoms.contains(symptom);
                     return FilterChip(
                       label: Text(symptom, style: GoogleFonts.inter(fontSize: 13)),

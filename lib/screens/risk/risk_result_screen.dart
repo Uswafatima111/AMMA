@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../core/constants/app_enums.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/contact_launcher.dart';
 import '../../models/risk_result.dart';
 
 class RiskResultScreen extends StatelessWidget {
@@ -95,6 +97,19 @@ class RiskResultScreen extends StatelessWidget {
                 style: GoogleFonts.inter(color: AshaColors.inkMuted, fontSize: 12),
               ),
               const SizedBox(height: 32),
+              if (result.riskLevel == RiskLevel.high) ...[
+                SizedBox(
+                  height: 52,
+                  child: FilledButton.icon(
+                    onPressed: () => dialNumber(context, '108'),
+                    style: FilledButton.styleFrom(
+                        backgroundColor: RiskColors.high),
+                    icon: const Icon(Icons.call),
+                    label: const Text('Call 108'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               SizedBox(
                 height: 52,
                 child: OutlinedButton(
@@ -130,6 +145,11 @@ class RiskResultScreen extends StatelessWidget {
         children: [
           Icon(result.riskLevel.icon, color: result.riskLevel.color, size: 40),
           const SizedBox(height: 10),
+          Text(
+            'Score ${result.score} out of 100',
+            style: GoogleFonts.inter(color: result.riskLevel.color, fontSize: 13),
+          ),
+          const SizedBox(height: 4),
           Text(
             result.riskLevel.label,
             style: GoogleFonts.inter(color: result.riskLevel.color, fontSize: 20, fontWeight: FontWeight.w700),

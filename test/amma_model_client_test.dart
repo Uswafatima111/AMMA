@@ -49,25 +49,44 @@ void main() {
     expect(requests.single.headers['Authorization'], 'Bearer id-token');
   });
 
-  test('never sends emergencies or personal readings to the model', () async {
-    final ai = service(answered);
-    final emergency = await ai.answer('I am bleeding a lot');
-    final personal = await ai.answer('My BP is 150/95, what should I take?');
+  test('answers clear emergencies on the phone, without the model', () async {
+    final emergency = await service(answered).answer('I am bleeding a lot');
 
     expect(emergency.intent, AmmaIntent.emergency);
-    expect(personal.intent, AmmaIntent.unsupported);
     expect(requests, isEmpty);
   });
 
-  test('sends the user to an ASHA or doctor when the model is unsure', () async {
-    final result = await service({
-      'status': 'unsure',
-      'answer': '',
+  test('lets the model answer personal, Kannada and general questions',
+      () async {
+    final ai = service({
+      'status': 'answered',
+      'answer': 'Here is my own answer.',
       'sourceIds': <String>[],
-    }).answer('Can I colour my hair?');
+    });
+    for (final question in [
+      'My BP is 135/85, what should I do?',
+      'ನಾನು ಕಾಫಿ ಕುಡಿಯಬಹುದೇ?',
+      'Tell me a joke',
+    ]) {
+      final result = await ai.answer(question);
+      expect(result.answer, 'Here is my own answer.', reason: question);
+      expect(result.sources, isEmpty);
+    }
+    expect(requests, hasLength(3));
+  });
 
-    expect(result.intent, AmmaIntent.unsupported);
-    expect(result.answer, contains('ASHA or a doctor'));
+  test('sends the earlier conversation with a follow-up question', () async {
+    await service(answered).answer('And at night?', history: const [
+      (isUser: true, text: 'Can I drink tea?'),
+      (isUser: false, text: 'Yes, a little.'),
+    ]);
+    expect(jsonDecode(requests.single.body), {
+      'question': 'And at night?',
+      'history': [
+        {'role': 'user', 'content': 'Can I drink tea?'},
+        {'role': 'assistant', 'content': 'Yes, a little.'},
+      ],
+    });
   });
 
   test('shows the emergency message when the model reports urgency', () async {
@@ -80,15 +99,6 @@ void main() {
     expect(result.requiresUrgentCare, isTrue);
   });
 
-  test('rejects an answer citing an unknown source', () async {
-    final result = await service({
-      ...answered,
-      'sourceIds': ['made_up'],
-    }).answer('Is chai okay with lunch?');
-
-    expect(result.isGrounded, isFalse);
-  });
-
   test('falls back to the knowledge base when the model fails', () async {
     const question = 'When should I start breastfeeding?';
     for (final ai in [
@@ -98,7 +108,7 @@ void main() {
     ]) {
       final result = await ai.answer(question);
       expect(result.isGrounded, isTrue);
-      expect(result.answer, startsWith('Breastfeeding'));
+      expect(result.answer, startsWith('${aiNotReached}Breastfeeding'));
     }
   });
 
